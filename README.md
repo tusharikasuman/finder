@@ -26,13 +26,14 @@ The provider may keep submitted agreements for up to 30 days.
 
 - `lib/match.ts`: flatmate scoring and dealbreakers
 - `lib/review.ts`: what the agreement checker looks for, and the shape of its answer
+- `lib/auth.ts`: passwords, sessions and rate limits
 - `lib/db.ts`: tables and queries; `lib/seed.ts`: sample data
 - `app/`: pages; `app/api/agreement/route.ts`: the agreement endpoint
 
 ## Before real users
 
-- Real accounts with phone or email verification. Today a browser cookie is the login.
-- A way for owners to post homes, with checks against fake listings.
-- Per-user limits on the agreement checker. Today it is 30 checks an hour in total.
+- Email or phone verification, and password reset. Neither exists yet, so anyone can join with any address.
+- Photos for homes, and a person to review reported ones. Three reports hide a home automatically.
 - Reporting and blocking in flatmate matching, and a privacy policy.
+- Rate limits are kept in memory, so they cover one server process only.
 - A lawyer's review of the guidance in `lib/review.ts`.

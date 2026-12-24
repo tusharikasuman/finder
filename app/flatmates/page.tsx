@@ -1,7 +1,7 @@
 import Link from "next/link";
-import { cookies } from "next/headers";
 import { db, peopleIn, profileByToken, receivedInterests, sentInterests } from "@/lib/db";
 import { match } from "@/lib/match";
+import { currentUser } from "@/lib/session";
 import { CITIES } from "@/lib/types";
 import { inr } from "@/lib/format";
 import { remove, save, sayHi } from "./actions";
@@ -14,14 +14,16 @@ function Pick({ name, label, value, options }: { name: string; label: string; va
 
 export default async function Flatmates({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
-  const token = (await cookies()).get("basera_id")?.value;
-  const me = token ? profileByToken(db(), token) : undefined;
+  const user = await currentUser();
+  const me = user && profileByToken(db(), user.id);
 
   if (!me || sp.edit) {
     return (
       <>
         <section className="band hero"><h1>Live with someone you&rsquo;ll get along with</h1>
           <p className="lead">Tell us how you live. We match on budget, cleanliness, smoking, sleep and guests, and leave out anyone who breaks a firm preference.</p></section>
+        {!user ? <section className="band"><p className="lead">Sign in first, so your matches are saved and only you can see who said hi.</p>
+          <Link className="button" href={`/signin?next=${encodeURIComponent("/flatmates" + (sp.city ? `?city=${encodeURIComponent(sp.city)}` : ""))}`}>Sign in or join</Link></section> :
         <section className="band">
           {sp.error && <p role="alert" className="alert">Some answers were missing or out of range. Your name, a budget from ₹1,000 and a contact are required.</p>}
           <form action={save} className="quiz">
@@ -41,7 +43,7 @@ export default async function Flatmates({ searchParams }: { searchParams: Promis
             <label className="wide check"><input type="checkbox" name="vegHome" defaultChecked={!!me?.vegHome} />No meat in the house</label>
             <button>{me ? "Save changes" : "See my matches"}</button>
           </form>
-        </section>
+        </section>}
       </>
     );
   }

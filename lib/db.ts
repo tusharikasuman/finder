@@ -5,7 +5,7 @@ import { LISTINGS, PEOPLE } from "./seed.ts";
 import type { Listing, Profile } from "./types.ts";
 
 export const LISTING_COLS = ["id", "city", "locality", "hub", "kind", "title", "rent", "deposit", "brokerage", "gender", "furnishing", "meals", "amenities", "about"] as const;
-// `contact` and `token` are deliberately not here: nothing that lists people may select them.
+// `contact`, `owner_id` and `token` are deliberately not here: nothing that lists homes or people may select them.
 export const PROFILE_COLS = ["id", "city", "name", "work", "gender", "wants", "budget", "food", "vegHome", "smoking", "sleep", "tidy", "guests", "about", "demo"] as const;
 
 export function openDb(path: string) {
@@ -30,6 +30,21 @@ export function openDb(path: string) {
       to_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
       PRIMARY KEY (from_id, to_id)
     );`);
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, pass TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS sessions (
+      token TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS reports (
+      listing_id TEXT NOT NULL REFERENCES listings(id) ON DELETE CASCADE,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      reason TEXT NOT NULL, PRIMARY KEY (listing_id, user_id)
+    );`);
+  // Databases made before owners could post homes lack these columns.
+  const has = new Set((db.prepare("PRAGMA table_info(listings)").all() as { name: string }[]).map((c) => c.name));
+  if (!has.has("owner_id")) db.exec("ALTER TABLE listings ADD COLUMN owner_id TEXT REFERENCES users(id) ON DELETE CASCADE");
+  if (!has.has("contact")) db.exec("ALTER TABLE listings ADD COLUMN contact TEXT NOT NULL DEFAULT ''");
+  if (!has.has("taken")) db.exec("ALTER TABLE listings ADD COLUMN taken INTEGER NOT NULL DEFAULT 0");
   const seed = (table: string, cols: readonly string[], rows: object[]) => {
     const q = db.prepare(`INSERT OR IGNORE INTO ${table} (${cols.join(",")}) VALUES (${cols.map(() => "?").join(",")})`);
     for (const r of rows) q.run(...cols.map((c) => (r as Record<string, SQLInputValue>)[c]));
@@ -42,9 +57,15 @@ export function openDb(path: string) {
 const g = globalThis as { __basera?: DatabaseSync };
 export const db = () => (g.__basera ??= openDb(process.env.DB_PATH || "data/app.db"));
 
+/** Homes reported by this many different accounts stop showing until someone looks at them. */
+export const REPORTS_TO_HIDE = 3;
+const REPORTS = "(SELECT count(*) FROM reports r WHERE r.listing_id = listings.id)";
+const VISIBLE = `taken = 0 AND ${REPORTS} < ${REPORTS_TO_HIDE}`;
+const L = LISTING_COLS.join(",");
+
 export type Filters = { city?: string; kind?: string; max?: number; who?: string; q?: string };
 export function findListings(d: DatabaseSync, f: Filters): Listing[] {
-  const where: string[] = [];
+  const where: string[] = [VISIBLE];
   const args: SQLInputValue[] = [];
   const add = (sql: string, ...v: SQLInputValue[]) => { where.push(sql); args.push(...v); };
   if (f.city) add("city = ?", f.city);
@@ -52,12 +73,47 @@ export function findListings(d: DatabaseSync, f: Filters): Listing[] {
   if (f.max) add("rent <= ?", f.max);
   if (f.who) add("gender IN ('any', ?)", f.who);
   if (f.q) add("instr(lower(locality || ' ' || hub || ' ' || title), lower(?)) > 0", f.q);
-  const sql = `SELECT * FROM listings ${where.length ? "WHERE " + where.join(" AND ") : ""} ORDER BY rent`;
+  const sql = `SELECT ${L} FROM listings WHERE ${where.join(" AND ")} ORDER BY rent`;
   return d.prepare(sql).all(...args) as unknown as Listing[];
 }
 
-export const getListing = (d: DatabaseSync, id: string) =>
-  d.prepare("SELECT * FROM listings WHERE id = ?").get(id) as unknown as Listing | undefined;
+/** A home people can see, or one of the viewer's own whatever its state. */
+export const getListing = (d: DatabaseSync, id: string, viewer = "") =>
+  d.prepare(`SELECT ${L} FROM listings WHERE id = ? AND ((${VISIBLE}) OR owner_id = ?)`).get(id, viewer) as unknown as Listing | undefined;
+
+export type OwnListing = Listing & { contact: string; taken: number; reports: number };
+export const ownListings = (d: DatabaseSync, owner: string) =>
+  d.prepare(`SELECT ${L}, contact, taken, ${REPORTS} AS reports FROM listings WHERE owner_id = ? ORDER BY title`).all(owner) as unknown as OwnListing[];
+
+/** Call only for signed-in viewers. */
+export const ownerContact = (d: DatabaseSync, id: string) =>
+  (d.prepare(`SELECT contact FROM listings WHERE id = ? AND ${VISIBLE}`).get(id) as { contact: string } | undefined)?.contact ?? "";
+
+export const MAX_HOMES = 10;
+export type NewListing = Omit<Listing, "id"> & { contact: string };
+/** Adds a home, or edits one the owner already has. Null if it isn't theirs or they are at the limit. */
+export function saveListing(d: DatabaseSync, owner: string, p: NewListing, id?: string) {
+  const cols = [...LISTING_COLS.filter((c) => c !== "id"), "contact"] as (keyof NewListing)[];
+  const vals = cols.map((c) => p[c]);
+  if (id) {
+    const r = d.prepare(`UPDATE listings SET ${cols.map((c) => `${c} = ?`).join(", ")} WHERE id = ? AND owner_id = ?`).run(...vals, id, owner);
+    return Number(r.changes) ? id : null;
+  }
+  if (ownListings(d, owner).length >= MAX_HOMES) return null;
+  const fresh = crypto.randomUUID();
+  d.prepare(`INSERT INTO listings (id, owner_id, ${cols.join(",")}) VALUES (?, ?, ${cols.map(() => "?").join(",")})`).run(fresh, owner, ...vals);
+  return fresh;
+}
+export const setTaken = (d: DatabaseSync, owner: string, id: string, taken: boolean) =>
+  d.prepare("UPDATE listings SET taken = ? WHERE id = ? AND owner_id = ?").run(taken ? 1 : 0, id, owner);
+export const deleteListing = (d: DatabaseSync, owner: string, id: string) =>
+  d.prepare("DELETE FROM listings WHERE id = ? AND owner_id = ?").run(id, owner);
+
+/** One report per person per home; owners can't report their own and samples can't be reported. */
+export const reportListing = (d: DatabaseSync, user: string, id: string, reason: string) =>
+  d.prepare("INSERT OR IGNORE INTO reports (listing_id, user_id, reason) SELECT id, ?, ? FROM listings WHERE id = ? AND owner_id IS NOT NULL AND owner_id <> ?").run(user, reason, id, user);
+export const hasReported = (d: DatabaseSync, user: string, id: string) =>
+  !!d.prepare("SELECT 1 FROM reports WHERE user_id = ? AND listing_id = ?").get(user, id);
 
 const P = PROFILE_COLS.join(",");
 export const profileByToken = (d: DatabaseSync, token: string) =>

@@ -12,6 +12,8 @@ export type Listing = {
   meals: number; amenities: string; about: string;
 };
 
+export const AMENITIES = ["Wi-Fi", "AC", "Lift", "Parking", "Power backup", "Washing machine", "Laundry", "Housekeeping", "Cook", "Security", "Gym", "Balcony", "Terrace"] as const;
+
 export type Habits = {
   city: City;
   gender: "woman" | "man" | "other";

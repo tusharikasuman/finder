@@ -3,21 +3,18 @@ import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { ReviewSchema, SYSTEM } from "@/lib/review";
 import { quoteFound } from "@/lib/quote";
 import { isCity } from "@/lib/types";
+import { limiter } from "@/lib/auth";
+import { currentUser } from "@/lib/session";
 
 export const maxDuration = 300;
 
 const MAX_FILE = 10 * 1024 * 1024;
 const MAX_TEXT = 200_000;
-const HOURLY_LIMIT = 30;
 const fail = (error: string, status: number) => Response.json({ error }, { status });
 
-// One counter for this process, so a stray script can't run up the bill. Replace with per-user limits once there are accounts.
-let bucket = { hour: 0, used: 0 };
-function underLimit() {
-  const hour = Math.floor(Date.now() / 3_600_000);
-  if (bucket.hour !== hour) bucket = { hour, used: 0 };
-  return ++bucket.used <= HOURLY_LIMIT;
-}
+// Every check costs money: 5 an hour each, and 30 an hour across everyone in case someone makes many accounts.
+const perUser = limiter(5, 3_600_000);
+const overall = limiter(30, 3_600_000);
 
 /** Trust the bytes, not the browser's claimed type. */
 function sniff(b: Buffer) {
@@ -28,6 +25,8 @@ function sniff(b: Buffer) {
 }
 
 export async function POST(req: Request) {
+  const user = await currentUser();
+  if (!user) return fail("Sign in to check an agreement.", 401);
   if (Number(req.headers.get("content-length") ?? 0) > MAX_FILE + 1024 * 1024) return fail("That file is over 10 MB.", 413);
   let form: FormData;
   try { form = await req.formData(); } catch { return fail("Send a file or the agreement text.", 400); }
@@ -55,7 +54,7 @@ export async function POST(req: Request) {
   }
   content.push({ type: "text", text: `Review this agreement for the tenant. The home is in ${city}.` });
 
-  if (!underLimit()) return fail("Too many checks this hour. Try again later.", 429);
+  if (!perUser(user.id) || !overall("all")) return fail("Too many checks this hour. Try again later.", 429);
 
   try {
     const res = await new Anthropic().beta.messages.parse({

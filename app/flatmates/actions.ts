@@ -1,12 +1,11 @@
 "use server";
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { addInterest, db, deleteProfile, peopleIn, profileByToken, saveProfile } from "@/lib/db";
 import { match } from "@/lib/match";
+import { requireUser } from "@/lib/session";
 import { CITIES } from "@/lib/types";
 
-const COOKIE = "basera_id";
 const Form = z.object({
   name: z.string().trim().min(1).max(40),
   work: z.string().trim().max(60),
@@ -25,34 +24,22 @@ const Form = z.object({
 });
 
 export async function save(data: FormData) {
+  const user = await requireUser("/flatmates");
   const p = Form.safeParse(Object.fromEntries(data));
   if (!p.success) redirect("/flatmates?edit=1&error=1");
-  const jar = await cookies();
-  // The token acts as the login until there are real accounts: random, and unreadable to page scripts.
-  let token = jar.get(COOKIE)?.value;
-  if (!token || !profileByToken(db(), token)) token = crypto.randomUUID();
-  saveProfile(db(), token, p.data);
-  jar.set(COOKIE, token, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", maxAge: 60 * 60 * 24 * 180, path: "/" });
+  saveProfile(db(), user.id, p.data);
   redirect("/flatmates");
 }
 
-async function current() {
-  const token = (await cookies()).get(COOKIE)?.value;
-  const me = token && profileByToken(db(), token);
-  if (!token || !me) redirect("/flatmates");
-  return { token, me };
-}
-
 export async function sayHi(data: FormData) {
-  const { me } = await current();
+  const me = profileByToken(db(), (await requireUser("/flatmates")).id);
+  if (!me) redirect("/flatmates");
   const other = peopleIn(db(), me.city, me.id).find((p) => p.id === data.get("id"));
   if (other && match(me, other)) addInterest(db(), me.id, other.id);
   redirect("/flatmates");
 }
 
 export async function remove() {
-  const { token } = await current();
-  deleteProfile(db(), token);
-  (await cookies()).delete(COOKIE);
+  deleteProfile(db(), (await requireUser("/flatmates")).id);
   redirect("/flatmates");
 }

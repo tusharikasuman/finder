@@ -1,12 +1,17 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { db, getListing } from "@/lib/db";
+import { db, getListing, hasReported, ownerContact, ownListings } from "@/lib/db";
+import { currentUser } from "@/lib/session";
+import { report } from "@/app/post/actions";
 import { KINDS } from "@/lib/types";
 import { FURNISHING, GENDER, inr } from "@/lib/format";
 
 export default async function ListingPage({ params }: { params: Promise<{ id: string }> }) {
-  const h = getListing(db(), (await params).id);
+  const user = await currentUser();
+  const h = getListing(db(), (await params).id, user?.id);
   if (!h) notFound();
+  const sample = h.id.startsWith("demo-");
+  const mine = !!user && ownListings(db(), user.id).some((o) => o.id === h.id);
   const months = h.deposit / h.rent;
   return (
     <>
@@ -18,10 +23,19 @@ export default async function ListingPage({ params }: { params: Promise<{ id: st
       <section className="band two">
         <div>
           <p className="lead">{h.about}</p>
-          <p className="tags"><span>{KINDS[h.kind]}</span><span>{GENDER[h.gender]}</span><span>{FURNISHING[h.furnishing]}</span>{h.meals ? <span>Meals included</span> : null}{h.amenities.split(",").map((a) => <span key={a}>{a}</span>)}{h.id.startsWith("demo-") && <span className="sample">Sample</span>}</p>
+          <p className="tags"><span>{KINDS[h.kind]}</span><span>{GENDER[h.gender]}</span><span>{FURNISHING[h.furnishing]}</span>{h.meals ? <span>Meals included</span> : null}{h.amenities.split(",").filter(Boolean).map((a) => <span key={a}>{a}</span>)}{sample && <span className="sample">Sample</span>}</p>
+          <h2>Contact</h2>
+          {sample ? <p>This is a sample home, so there&rsquo;s nobody to contact.</p>
+            : mine ? <p>This is your home. <Link href="/account">Manage it</Link></p>
+            : user ? <><p className="lead"><b>{ownerContact(db(), h.id)}</b></p><p>Visit before you pay. Never send a token amount or deposit for a home you haven&rsquo;t seen.</p></>
+            : <p><Link href={`/signin?next=/listing/${h.id}`}>Sign in to see the owner&rsquo;s contact</Link></p>}
           <h2>Next steps</h2>
           <p>{h.kind === "flat" && <><Link href={`/flatmates?city=${h.city}`}>Find someone to split it with</Link><br /></>}
             <Link href={`/agreement?city=${h.city}`}>Check the agreement before you sign</Link></p>
+          {user && !mine && !sample && (hasReported(db(), user.id, h.id) ? <p>You reported this home. Thank you.</p> :
+            <details><summary>Report this home</summary><form action={report} className="quiz"><input type="hidden" name="id" value={h.id} />
+              <label>What&rsquo;s wrong<select name="reason"><option value="fake">It looks fake</option><option value="taken">Already taken</option><option value="wrong">Details are wrong</option><option value="money">Asked for money before a visit</option></select></label>
+              <button>Send report</button></form></details>)}
         </div>
         <div>
           <h2>Cash you need to move in</h2>

@@ -19,6 +19,10 @@ label{display:grid;gap:5px;font-weight:600;font-size:14px}.wide{grid-column:1/-1
 input,select,textarea{font:inherit;font-weight:400;font-size:16px;width:100%;min-height:46px;padding:9px 11px;color:var(--ink);background:var(--bg);border:1px solid light-dark(#8d7c9e,#8f7da3);border-radius:8px}
 .check{display:flex;align-items:center;gap:10px}.check input{width:22px;min-height:22px;height:22px;flex:none}
 button{font:inherit;font-weight:700;font-size:16px;min-height:46px;padding:9px 22px;border:0;border-radius:8px;background:var(--hot);color:var(--onhot);cursor:pointer;justify-self:start}
+.button{display:inline-block;font-weight:700;padding:11px 22px;border-radius:8px;background:var(--hot);color:var(--onhot);text-decoration:none}.button:hover{color:var(--onhot)}
+fieldset{border:0;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 22px}legend{font-weight:600;font-size:14px;padding:0}fieldset .check{min-height:44px;font-weight:400;font-size:16px}
+summary{cursor:pointer;padding:10px 0}details .quiz{margin-top:10px}.row{display:flex;flex-wrap:wrap;gap:0 20px;align-items:center}.row .plain{margin-top:0}.row a{padding:10px 0}
+.own{border-bottom:1px solid var(--line);padding:18px 0}
 .search button{justify-self:stretch}button:disabled{opacity:.65;cursor:wait}
 .plain{background:none;color:var(--ink);text-decoration:underline;padding-inline:0;margin-top:20px;font-weight:400}
 ul.homes,ul.people{list-style:none;margin:0;padding:0}

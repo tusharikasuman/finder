@@ -2,7 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { match } from "../lib/match.ts";
 import { PEOPLE, LISTINGS } from "../lib/seed.ts";
-import { addInterest, findListings, openDb, peopleIn, profileByToken, receivedInterests, saveProfile, sentInterests, deleteProfile } from "../lib/db.ts";
+import { addInterest, findListings, openDb, peopleIn, profileByToken, receivedInterests, saveProfile, sentInterests, deleteProfile, saveListing, getListing, ownerContact, ownListings, setTaken, deleteListing, reportListing, MAX_HOMES } from "../lib/db.ts";
+import { checkLogin, createUser, deleteUser, endSession, limiter, safeNext, sessionUser, startSession } from "../lib/auth.ts";
+import { DatabaseSync } from "node:sqlite";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { quoteFound } from "../lib/quote.ts";
 import type { Habits } from "../lib/types.ts";
 
@@ -61,4 +66,78 @@ test("quotes match despite whitespace, case and curly quotes, but not when inven
   assert.ok(quoteFound(text, "Licensor's decision ... is final"));
   assert.ok(!quoteFound(text, "deposit is non-refundable"));
   assert.ok(!quoteFound(text, "..."));
+});
+
+test("accounts: login, sessions, expiry and one account per email", async () => {
+  const d = openDb(":memory:");
+  const u = (await createUser(d, " Me@Example.com ", "correct horse"))!;
+  assert.equal(await createUser(d, "me@example.com", "another one"), null);
+  assert.equal((await checkLogin(d, "ME@example.com", "correct horse"))?.id, u.id);
+  assert.equal(await checkLogin(d, "me@example.com", "wrong horse"), null);
+  assert.equal(await checkLogin(d, "nobody@example.com", "correct horse"), null);
+  const t = startSession(d, u.id);
+  assert.equal(sessionUser(d, t)?.id, u.id);
+  assert.equal(sessionUser(d, t, Date.now() + 31 * 86_400_000), undefined);
+  assert.ok(!JSON.stringify(d.prepare("SELECT * FROM sessions").all()).includes(t));
+  endSession(d, t);
+  assert.equal(sessionUser(d, t), undefined);
+});
+test("homes: only the owner can change them, and contact stays out of listings", async () => {
+  const d = openDb(":memory:");
+  const [a, b] = [(await createUser(d, "a@x.in", "password1"))!, (await createUser(d, "b@x.in", "password1"))!];
+  const { id: _, ...home } = LISTINGS[0];
+  const p = { ...home, title: "Mine", contact: "98 secret" };
+  const id = saveListing(d, a.id, p)!;
+  assert.ok(!JSON.stringify([findListings(d, {}), getListing(d, id)]).includes("secret"));
+  assert.equal(ownerContact(d, id), "98 secret");
+  assert.equal(saveListing(d, b.id, { ...p, title: "Stolen" }, id), null);
+  assert.equal(saveListing(d, b.id, { ...p, title: "Stolen" }, "demo-1"), null);
+  setTaken(d, b.id, id, true); deleteListing(d, b.id, id);
+  assert.equal(getListing(d, id)?.title, "Mine");
+  setTaken(d, a.id, id, true);
+  assert.equal(getListing(d, id), undefined);
+  assert.equal(ownerContact(d, id), "");
+  assert.equal(getListing(d, id, a.id)?.title, "Mine");
+  for (let i = 1; i < MAX_HOMES; i++) assert.ok(saveListing(d, a.id, p));
+  assert.equal(saveListing(d, a.id, p), null);
+  deleteUser(d, a.id);
+  assert.equal(ownListings(d, a.id).length, 0);
+  assert.equal(findListings(d, {}).length, LISTINGS.length);
+});
+test("three different people hide a home; one person or the owner cannot", async () => {
+  const d = openDb(":memory:");
+  const users = [];
+  for (const n of "abcd") users.push((await createUser(d, n + "@x.in", "password1"))!);
+  const { id: _, ...home } = LISTINGS[0];
+  const id = saveListing(d, users[0].id, { ...home, contact: "12345" })!;
+  reportListing(d, users[0].id, id, "fake");
+  for (let i = 0; i < 5; i++) reportListing(d, users[1].id, id, "fake");
+  reportListing(d, users[2].id, id, "fake");
+  assert.ok(getListing(d, id));
+  reportListing(d, users[3].id, id, "fake");
+  assert.equal(getListing(d, id), undefined);
+  assert.equal(ownListings(d, users[0].id)[0].reports, 3);
+  for (const u of users) reportListing(d, u.id, "demo-1", "fake");
+  assert.ok(getListing(d, "demo-1"));
+});
+test("a database from the first version is upgraded in place", () => {
+  const dir = mkdtempSync(join(tmpdir(), "basera-"));
+  const file = join(dir, "old.db");
+  const old = new DatabaseSync(file);
+  old.exec(`CREATE TABLE listings (id TEXT PRIMARY KEY, city TEXT NOT NULL, locality TEXT NOT NULL, hub TEXT NOT NULL, kind TEXT NOT NULL,
+    title TEXT NOT NULL, rent INTEGER NOT NULL, deposit INTEGER NOT NULL, brokerage INTEGER NOT NULL, gender TEXT NOT NULL,
+    furnishing TEXT NOT NULL, meals INTEGER NOT NULL, amenities TEXT NOT NULL, about TEXT NOT NULL);
+    INSERT INTO listings VALUES ('kept','Pune','x','y','pg','Kept',1,1,0,'any','full',0,'','');`);
+  old.close();
+  openDb(file).close();
+  const d = openDb(file);
+  assert.equal(getListing(d, "kept")?.title, "Kept");
+  d.close();
+  rmSync(dir, { recursive: true });
+});
+test("limits reset after the window, and sign-in only returns to this site", () => {
+  const hit = limiter(2, 1000);
+  assert.deepEqual([hit("a", 0), hit("a", 1), hit("a", 2), hit("b", 2), hit("a", 1001)], [true, true, false, true, true]);
+  assert.equal(safeNext("/listing/1?x=2"), "/listing/1?x=2");
+  for (const bad of ["//evil.com", "/\\evil.com", "https://evil.com", "/\tevil", "", undefined]) assert.equal(safeNext(bad), "/account");
 });
