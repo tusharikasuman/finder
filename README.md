@@ -12,12 +12,9 @@ Needs Node 22.13 or newer.
 
 The SQLite database is created at `data/app.db` on first use, filled with sample homes and people.
 
-The agreement checker calls Claude, which is billed per check. Give it credentials one of these ways:
-
-    ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
-
-To use a key, copy `.env.example` to `.env.local` and fill it in. Everything else works without one.
-The model used (Claude Opus 5.6) needs 30-day data retention.
+The agreement checker uses a paid AI API, billed per check. To turn it on, copy `.env.example` to
+`.env.local` and set `ANTHROPIC_API_KEY`. Everything else works without it.
+The provider may keep submitted agreements for up to 30 days.
 
 ## Check it
 

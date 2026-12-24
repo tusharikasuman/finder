@@ -79,11 +79,11 @@ export async function POST(req: Request) {
   } catch (e) {
     // Log the kind of failure only: messages could echo parts of someone's agreement.
     console.error("agreement review failed:", e instanceof Error ? e.constructor.name : typeof e, e instanceof Anthropic.APIError ? e.status : "");
-    if (e instanceof Anthropic.AuthenticationError) return fail("The agreement checker has no valid Claude API key. See the README to add one.", 503);
+    if (e instanceof Anthropic.AuthenticationError) return fail("The agreement checker has no valid API key. See the README to add one.", 503);
     if (e instanceof Anthropic.RateLimitError) return fail("The checker is busy. Try again in a minute.", 429);
     if (e instanceof Anthropic.BadRequestError) return fail("The file couldn't be read. It may be password-protected, too long or damaged.", 422);
     if (e instanceof Anthropic.APIError) return fail("The checker couldn't be reached. Try again shortly.", 502);
-    if (!process.env.ANTHROPIC_API_KEY) return fail("The agreement checker needs a Claude API key. See the README to add one.", 503);
+    if (!process.env.ANTHROPIC_API_KEY) return fail("The agreement checker needs an API key. See the README to add one.", 503);
     return fail("The check didn't finish. Try again.", 502);
   }
 }
