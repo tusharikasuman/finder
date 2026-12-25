@@ -32,12 +32,13 @@ export default async function ListingPage({ params }: { params: Promise<{ id: st
           <h2>Contact</h2>
           {sample ? <p>This is a sample home, so there&rsquo;s nobody to contact.</p>
             : mine ? <p>This is your home. <Link href="/account">Manage it</Link></p>
+            : user && !user.verified ? <p><Link href={`/verify?next=/listing/${h.id}`}>Confirm your email to see the owner&rsquo;s contact</Link></p>
             : user ? <><p className="lead"><b>{ownerContact(db(), h.id)}</b></p><p>Visit before you pay. Never send a token amount or deposit for a home you haven&rsquo;t seen.</p></>
             : <p><Link href={`/signin?next=/listing/${h.id}`}>Sign in to see the owner&rsquo;s contact</Link></p>}
           <h2>Next steps</h2>
           <p>{h.kind === "flat" && <><Link href={`/flatmates?city=${h.city}`}>Find someone to split it with</Link><br /></>}
             <Link href={`/agreement?city=${h.city}`}>Check the agreement before you sign</Link></p>
-          {user && !mine && !sample && (hasReported(db(), user.id, h.id) ? <p>You reported this home. Thank you.</p> :
+          {user?.verified && !mine && !sample && (hasReported(db(), user.id, h.id) ? <p>You reported this home. Thank you.</p> :
             <details><summary>Report this home</summary><form action={report} className="quiz"><input type="hidden" name="id" value={h.id} />
               <label>What&rsquo;s wrong<select name="reason"><option value="fake">It looks fake</option><option value="taken">Already taken</option><option value="wrong">Details are wrong</option><option value="money">Asked for money before a visit</option></select></label>
               <button>Send report</button></form></details>)}

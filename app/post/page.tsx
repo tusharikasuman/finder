@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { db, MAX_HOMES, ownListings } from "@/lib/db";
-import { requireUser } from "@/lib/session";
+import { requireVerified } from "@/lib/session";
 import { AMENITIES, CITIES, KINDS } from "@/lib/types";
 import { FURNISHING, GENDER } from "@/lib/format";
 import { saveHome } from "./actions";
@@ -9,7 +9,7 @@ const opts = (o: Record<string, string>) => Object.entries(o).map(([k, v]) => <o
 
 export default async function Post({ searchParams }: { searchParams: Promise<{ id?: string; error?: string }> }) {
   const { id, error } = await searchParams;
-  const user = await requireUser(id ? `/post?id=${encodeURIComponent(id)}` : "/post");
+  const user = await requireVerified(id ? `/post?id=${encodeURIComponent(id)}` : "/post");
   const h = id ? ownListings(db(), user.id).find((o) => o.id === id) : undefined;
   if (id && !h) notFound();
   const has = h?.amenities.split(",") ?? [];

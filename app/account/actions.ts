@@ -2,8 +2,9 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { checkLogin, createUser, deleteUser, endSession, limiter, safeNext } from "@/lib/auth";
+import { checkLogin, createUser, deleteUser, endSession, issueToken, limiter, safeNext } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { sendVerify } from "@/lib/mail";
 import { COOKIE, requireUser, signIn } from "@/lib/session";
 
 const Creds = z.object({ email: z.string().trim().max(200).pipe(z.email()), password: z.string().min(8).max(200) });
@@ -21,6 +22,10 @@ export async function enter(data: FormData) {
   const user = await (joining ? createUser : checkLogin)(db(), email, password);
   if (!user) return back(joining ? "exists" : "wrong");
   await signIn(user.id);
+  if (joining) {
+    const ok = await sendVerify(user.email, issueToken(db(), user.id, "verify"), next);
+    redirect(`/verify?${ok ? "" : "error=send&"}next=${encodeURIComponent(next)}`);
+  }
   redirect(next);
 }
 

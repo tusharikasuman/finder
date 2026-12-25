@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { match } from "../lib/match.ts";
 import { PEOPLE, LISTINGS } from "../lib/seed.ts";
 import { addInterest, findListings, openDb, peopleIn, profileByToken, receivedInterests, saveProfile, sentInterests, deleteProfile, saveListing, getListing, ownerContact, ownListings, setTaken, deleteListing, reportListing, MAX_HOMES } from "../lib/db.ts";
-import { checkLogin, createUser, deleteUser, endSession, limiter, safeNext, sessionUser, startSession } from "../lib/auth.ts";
+import { issueToken, resetPassword, userByEmail, verifyEmail, checkLogin, createUser, deleteUser, endSession, limiter, safeNext, sessionUser, startSession } from "../lib/auth.ts";
 import { DatabaseSync } from "node:sqlite";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -129,11 +129,14 @@ test("a database from the first version is upgraded in place", () => {
   old.exec(`CREATE TABLE listings (id TEXT PRIMARY KEY, city TEXT NOT NULL, locality TEXT NOT NULL, hub TEXT NOT NULL, kind TEXT NOT NULL,
     title TEXT NOT NULL, rent INTEGER NOT NULL, deposit INTEGER NOT NULL, brokerage INTEGER NOT NULL, gender TEXT NOT NULL,
     furnishing TEXT NOT NULL, meals INTEGER NOT NULL, amenities TEXT NOT NULL, about TEXT NOT NULL);
+    CREATE TABLE users (id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, pass TEXT NOT NULL);
+    INSERT INTO users VALUES ('u','old@x.in','x');
     INSERT INTO listings VALUES ('kept','Pune','x','y','pg','Kept',1,1,0,'any','full',0,'','');`);
   old.close();
   openDb(file).close();
   const d = openDb(file);
   assert.equal(getListing(d, "kept")?.title, "Kept");
+  assert.equal(userByEmail(d, "old@x.in")?.verified, 0);
   d.close();
   rmSync(dir, { recursive: true });
 });
@@ -179,4 +182,32 @@ test("photos follow the home: owner only to change, hidden when it is", async ()
   assert.equal(photoIds(d, id).length, MAX_PHOTOS - 1);
   deleteListing(d, a.id, id);
   assert.equal((d.prepare("SELECT count(*) AS n FROM photos").get() as { n: number }).n, 0);
+});
+
+test("confirming an email: right account only, once, newest link, within a day", async () => {
+  const d = openDb(":memory:");
+  const [a, b] = [(await createUser(d, "a@x.in", "password1"))!, (await createUser(d, "b@x.in", "password1"))!];
+  const old = issueToken(d, a.id, "verify"), t = issueToken(d, a.id, "verify");
+  assert.ok(!JSON.stringify(d.prepare("SELECT * FROM email_tokens").all()).includes(t));
+  assert.equal(verifyEmail(d, a.id, old), false);
+  assert.equal(verifyEmail(d, b.id, t), false);
+  assert.equal(verifyEmail(d, a.id, t, Date.now() + 25 * 3_600_000), false);
+  assert.equal(await resetPassword(d, t, "password2"), null);
+  assert.equal(verifyEmail(d, a.id, t), true);
+  assert.equal(userByEmail(d, "A@x.in")?.verified, 1);
+  assert.equal(userByEmail(d, "b@x.in")?.verified, 0);
+  assert.equal(verifyEmail(d, a.id, t), false);
+});
+test("resetting a password works once within an hour and signs out other sessions", async () => {
+  const d = openDb(":memory:");
+  const u = (await createUser(d, "a@x.in", "password1"))!;
+  const s = startSession(d, u.id), t = issueToken(d, u.id, "reset");
+  assert.equal(verifyEmail(d, u.id, t), false);
+  assert.equal(await resetPassword(d, t, "password2", Date.now() + 2 * 3_600_000), null);
+  assert.ok(sessionUser(d, s));
+  assert.equal(await resetPassword(d, t, "password2"), u.id);
+  assert.equal(sessionUser(d, s), undefined);
+  assert.equal(await checkLogin(d, "a@x.in", "password1"), null);
+  assert.equal((await checkLogin(d, "a@x.in", "password2"))?.verified, 1);
+  assert.equal(await resetPassword(d, t, "password3"), null);
 });

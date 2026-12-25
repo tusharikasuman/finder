@@ -4,6 +4,7 @@ import { match } from "@/lib/match";
 import { currentUser } from "@/lib/session";
 import { CITIES } from "@/lib/types";
 import { inr } from "@/lib/format";
+import Gate from "../gate";
 import { remove, save, sayHi } from "./actions";
 
 const FOOD = { veg: "Vegetarian", egg: "Eats eggs", nonveg: "Eats meat" } as const;
@@ -17,13 +18,12 @@ export default async function Flatmates({ searchParams }: { searchParams: Promis
   const user = await currentUser();
   const me = user && profileByToken(db(), user.id);
 
-  if (!me || sp.edit) {
+  if (!me || !user?.verified || sp.edit) {
     return (
       <>
         <section className="band hero"><h1>Live with someone you&rsquo;ll get along with</h1>
           <p className="lead">Tell us how you live. We match on budget, cleanliness, smoking, sleep and guests, and leave out anyone who breaks a firm preference.</p></section>
-        {!user ? <section className="band"><p className="lead">Sign in first, so your matches are saved and only you can see who said hi.</p>
-          <Link className="button" href={`/signin?next=${encodeURIComponent("/flatmates" + (sp.city ? `?city=${encodeURIComponent(sp.city)}` : ""))}`}>Sign in or join</Link></section> :
+        {!user?.verified ? <Gate user={user} next={"/flatmates" + (sp.city ? `?city=${encodeURIComponent(sp.city)}` : "")} why="You need a confirmed account, so your matches are saved and only you can see who said hi." /> :
         <section className="band">
           {sp.error && <p role="alert" className="alert">Some answers were missing or out of range. Your name, a budget from ₹1,000 and a contact are required.</p>}
           <form action={save} className="quiz">

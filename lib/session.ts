@@ -12,6 +12,12 @@ export async function currentUser() {
 export async function requireUser(next: string) {
   return (await currentUser()) ?? redirect(`/signin?next=${encodeURIComponent(next)}`);
 }
+/** For anything other people see or that costs money. */
+export async function requireVerified(next: string) {
+  const user = await requireUser(next);
+  if (!user.verified) redirect(`/verify?next=${encodeURIComponent(next)}`);
+  return user;
+}
 export async function signIn(userId: string) {
   (await cookies()).set(COOKIE, startSession(db(), userId), {
     httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", maxAge: SESSION_DAYS * 86_400, path: "/",

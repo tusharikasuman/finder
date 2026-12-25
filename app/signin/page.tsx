@@ -26,9 +26,10 @@ export default async function SignIn({ searchParams }: { searchParams: Promise<R
         <form action={enter} className="quiz" key={join ? "join" : "in"}>
           <input type="hidden" name="next" value={next} /><input type="hidden" name="mode" value={join ? "join" : "in"} />
           <label className="wide">Email<input name="email" type="email" required maxLength={200} autoComplete="email" /></label>
-          <label className="wide">Password<input name="password" type="password" required minLength={8} maxLength={200} autoComplete={join ? "new-password" : "current-password"} />{join && <small>At least 8 characters. Password reset isn&rsquo;t available yet, so save it somewhere.</small>}</label>
+          <label className="wide">Password<input name="password" type="password" required minLength={8} maxLength={200} autoComplete={join ? "new-password" : "current-password"} />{join && <small>At least 8 characters.</small>}</label>
           <button>{join ? "Create account" : "Sign in"}</button>
         </form>
+        {!join && <p><Link href="/forgot">Forgot your password?</Link></p>}
       </section>
     </>
   );

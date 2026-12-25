@@ -14,6 +14,7 @@ export default async function Account({ searchParams }: { searchParams: Promise<
       <section className="band hero"><h1>Your homes</h1><p className="lead">{user.email}</p><Link className="button" href="/post">Post a home</Link></section>
       <section className="band">
         {error && <p role="alert" className="alert">{error === "wait" ? "Too many tries. Wait a while and try again." : "That password isn't right, so your account wasn't deleted."}</p>}
+        {!user.verified && <p className="alert">Your email isn&rsquo;t confirmed yet. <Link href="/verify">Confirm it</Link> to post homes and see contacts.</p>}
         {homes.length === 0 && <p>You haven&rsquo;t posted a home yet.</p>}
         {homes.map((h) => (
           <div key={h.id} className="own">

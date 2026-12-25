@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db, deleteListing, reportListing, saveListing, setTaken } from "@/lib/db";
 import { deletePhoto } from "@/lib/photos";
-import { requireUser } from "@/lib/session";
+import { requireUser, requireVerified } from "@/lib/session";
 import { AMENITIES, CITIES } from "@/lib/types";
 
 const money = (min: number) => z.coerce.number().int().min(min).max(10_000_000);
@@ -22,7 +22,7 @@ const Form = z.object({
 });
 
 export async function saveHome(data: FormData) {
-  const user = await requireUser("/post");
+  const user = await requireVerified("/post");
   const id = String(data.get("id") ?? "");
   const back = id ? `/post?id=${encodeURIComponent(id)}&` : "/post?";
   const p = Form.safeParse(Object.fromEntries(data));
@@ -42,8 +42,8 @@ export async function removeHome(data: FormData) {
   redirect("/account");
 }
 export async function report(data: FormData) {
-  const user = await requireUser("/");
   const id = String(data.get("id"));
+  const user = await requireVerified(`/listing/${encodeURIComponent(id)}`);
   const reason = z.enum(["fake", "taken", "wrong", "money"]).safeParse(data.get("reason"));
   if (reason.success) reportListing(db(), user.id, id, reason.data);
   redirect(`/listing/${encodeURIComponent(id)}`);

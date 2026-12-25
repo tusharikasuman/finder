@@ -35,6 +35,9 @@ export function openDb(path: string) {
     CREATE TABLE IF NOT EXISTS sessions (
       token TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires INTEGER NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS email_tokens (
+      token TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, kind TEXT NOT NULL, expires INTEGER NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS reports (
       listing_id TEXT NOT NULL REFERENCES listings(id) ON DELETE CASCADE,
       user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -47,6 +50,7 @@ export function openDb(path: string) {
     CREATE INDEX IF NOT EXISTS photos_by_listing ON photos (listing_id, n);`);
   // Databases made by earlier versions lack these columns.
   const columns = (table: string) => new Set((db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name));
+  if (!columns("users").has("verified")) db.exec("ALTER TABLE users ADD COLUMN verified INTEGER NOT NULL DEFAULT 0");
   const has = columns("listings");
   if (!has.has("owner_id")) db.exec("ALTER TABLE listings ADD COLUMN owner_id TEXT REFERENCES users(id) ON DELETE CASCADE");
   if (!has.has("contact")) db.exec("ALTER TABLE listings ADD COLUMN contact TEXT NOT NULL DEFAULT ''");

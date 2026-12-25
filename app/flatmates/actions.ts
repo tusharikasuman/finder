@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { addInterest, db, deleteProfile, peopleIn, profileByToken, saveProfile } from "@/lib/db";
 import { match } from "@/lib/match";
-import { requireUser } from "@/lib/session";
+import { requireUser, requireVerified } from "@/lib/session";
 import { CITIES } from "@/lib/types";
 
 const Form = z.object({
@@ -24,7 +24,7 @@ const Form = z.object({
 });
 
 export async function save(data: FormData) {
-  const user = await requireUser("/flatmates");
+  const user = await requireVerified("/flatmates");
   const p = Form.safeParse(Object.fromEntries(data));
   if (!p.success) redirect("/flatmates?edit=1&error=1");
   saveProfile(db(), user.id, p.data);
@@ -32,7 +32,7 @@ export async function save(data: FormData) {
 }
 
 export async function sayHi(data: FormData) {
-  const me = profileByToken(db(), (await requireUser("/flatmates")).id);
+  const me = profileByToken(db(), (await requireVerified("/flatmates")).id);
   if (!me) redirect("/flatmates");
   const other = peopleIn(db(), me.city, me.id).find((p) => p.id === data.get("id"));
   if (other && match(me, other)) addInterest(db(), me.id, other.id);

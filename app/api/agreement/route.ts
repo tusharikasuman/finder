@@ -27,6 +27,7 @@ function sniff(b: Buffer) {
 export async function POST(req: Request) {
   const user = await currentUser();
   if (!user) return fail("Sign in to check an agreement.", 401);
+  if (!user.verified) return fail("Confirm your email to check an agreement.", 403);
   if (Number(req.headers.get("content-length") ?? 0) > MAX_FILE + 1024 * 1024) return fail("That file is over 10 MB.", 413);
   let form: FormData;
   try { form = await req.formData(); } catch { return fail("Send a file or the agreement text.", 400); }
