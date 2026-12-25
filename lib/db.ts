@@ -39,9 +39,15 @@ export function openDb(path: string) {
       listing_id TEXT NOT NULL REFERENCES listings(id) ON DELETE CASCADE,
       user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       reason TEXT NOT NULL, PRIMARY KEY (listing_id, user_id)
-    );`);
-  // Databases made before owners could post homes lack these columns.
-  const has = new Set((db.prepare("PRAGMA table_info(listings)").all() as { name: string }[]).map((c) => c.name));
+    );
+    CREATE TABLE IF NOT EXISTS photos (
+      n INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE,
+      listing_id TEXT NOT NULL REFERENCES listings(id) ON DELETE CASCADE, full BLOB NOT NULL, thumb BLOB NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS photos_by_listing ON photos (listing_id, n);`);
+  // Databases made by earlier versions lack these columns.
+  const columns = (table: string) => new Set((db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name));
+  const has = columns("listings");
   if (!has.has("owner_id")) db.exec("ALTER TABLE listings ADD COLUMN owner_id TEXT REFERENCES users(id) ON DELETE CASCADE");
   if (!has.has("contact")) db.exec("ALTER TABLE listings ADD COLUMN contact TEXT NOT NULL DEFAULT ''");
   if (!has.has("taken")) db.exec("ALTER TABLE listings ADD COLUMN taken INTEGER NOT NULL DEFAULT 0");
@@ -60,7 +66,7 @@ export const db = () => (g.__basera ??= openDb(process.env.DB_PATH || "data/app.
 /** Homes reported by this many different accounts stop showing until someone looks at them. */
 export const REPORTS_TO_HIDE = 3;
 const REPORTS = "(SELECT count(*) FROM reports r WHERE r.listing_id = listings.id)";
-const VISIBLE = `taken = 0 AND ${REPORTS} < ${REPORTS_TO_HIDE}`;
+export const VISIBLE = `taken = 0 AND ${REPORTS} < ${REPORTS_TO_HIDE}`;
 const L = LISTING_COLS.join(",");
 
 export type Filters = { city?: string; kind?: string; max?: number; who?: string; q?: string };
@@ -73,7 +79,7 @@ export function findListings(d: DatabaseSync, f: Filters): Listing[] {
   if (f.max) add("rent <= ?", f.max);
   if (f.who) add("gender IN ('any', ?)", f.who);
   if (f.q) add("instr(lower(locality || ' ' || hub || ' ' || title), lower(?)) > 0", f.q);
-  const sql = `SELECT ${L} FROM listings WHERE ${where.join(" AND ")} ORDER BY rent`;
+  const sql = `SELECT ${L}, (SELECT id FROM photos WHERE listing_id = listings.id ORDER BY n LIMIT 1) AS cover FROM listings WHERE ${where.join(" AND ")} ORDER BY rent`;
   return d.prepare(sql).all(...args) as unknown as Listing[];
 }
 
@@ -90,7 +96,7 @@ export const ownerContact = (d: DatabaseSync, id: string) =>
   (d.prepare(`SELECT contact FROM listings WHERE id = ? AND ${VISIBLE}`).get(id) as { contact: string } | undefined)?.contact ?? "";
 
 export const MAX_HOMES = 10;
-export type NewListing = Omit<Listing, "id"> & { contact: string };
+export type NewListing = Omit<Listing, "id" | "cover"> & { contact: string };
 /** Adds a home, or edits one the owner already has. Null if it isn't theirs or they are at the limit. */
 export function saveListing(d: DatabaseSync, owner: string, p: NewListing, id?: string) {
   const cols = [...LISTING_COLS.filter((c) => c !== "id"), "contact"] as (keyof NewListing)[];

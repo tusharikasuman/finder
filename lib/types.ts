@@ -10,6 +10,7 @@ export type Listing = {
   rent: number; deposit: number; brokerage: number;
   gender: "any" | "women" | "men"; furnishing: "full" | "semi" | "none";
   meals: number; amenities: string; about: string;
+  cover?: string | null; // id of the first photo
 };
 
 export const AMENITIES = ["Wi-Fi", "AC", "Lift", "Parking", "Power backup", "Washing machine", "Laundry", "Housekeeping", "Cook", "Security", "Gym", "Balcony", "Terrace"] as const;

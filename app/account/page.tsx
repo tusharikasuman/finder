@@ -21,6 +21,7 @@ export default async function Account({ searchParams }: { searchParams: Promise<
             <p>{h.locality}, {h.city} · {inr(h.rent)} a month · <b>{h.reports >= REPORTS_TO_HIDE ? "Hidden after several reports" : h.taken ? "Marked as taken" : "Showing in search"}</b></p>
             <div className="row">
               <Link href={`/post?id=${h.id}`}>Edit</Link>
+              <Link href={`/post/photos?id=${h.id}`}>Photos</Link>
               <form action={toggleTaken}><input type="hidden" name="id" value={h.id} /><input type="hidden" name="taken" value={h.taken ? "" : "1"} /><button className="plain">{h.taken ? "Show it again" : "Mark as taken"}</button></form>
               <details><summary>Delete</summary><form action={removeHome}><input type="hidden" name="id" value={h.id} /><button>Delete this home for good</button></form></details>
             </div>

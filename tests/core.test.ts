@@ -8,6 +8,8 @@ import { DatabaseSync } from "node:sqlite";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import sharp from "sharp";
+import { addPhoto, deletePhoto, MAX_PHOTOS, photoIds, preparePhoto, readPhoto } from "../lib/photos.ts";
 import { quoteFound } from "../lib/quote.ts";
 import type { Habits } from "../lib/types.ts";
 
@@ -140,4 +142,41 @@ test("limits reset after the window, and sign-in only returns to this site", () 
   assert.deepEqual([hit("a", 0), hit("a", 1), hit("a", 2), hit("b", 2), hit("a", 1001)], [true, true, false, true, true]);
   assert.equal(safeNext("/listing/1?x=2"), "/listing/1?x=2");
   for (const bad of ["//evil.com", "/\\evil.com", "https://evil.com", "/\tevil", "", undefined]) assert.equal(safeNext(bad), "/account");
+});
+
+test("photos lose their location, are turned upright and shrunk; other files are refused", async () => {
+  const jpg = await sharp({ create: { width: 3000, height: 2000, channels: 3, background: "#c84" } }).jpeg()
+    .withExif({ IFD0: { Orientation: "6", Make: "PhoneCo" }, IFD3: { GPSLatitude: "18/1 31/1 0/1" } }).withMetadata({ orientation: 6 }).toBuffer();
+  assert.ok((await sharp(jpg).metadata()).exif);
+  const p = (await preparePhoto(jpg))!;
+  for (const [b, w, h] of [[p.full, 1067, 1600], [p.thumb, 427, 640]] as const) {
+    const m = await sharp(b).metadata();
+    assert.deepEqual([m.format, m.width, m.height, m.exif, m.xmp], ["webp", w, h, undefined, undefined]);
+  }
+  assert.equal(await preparePhoto(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"/>')), null);
+  assert.equal(await preparePhoto(Buffer.from("not a photo")), null);
+  assert.equal(await preparePhoto(jpg.subarray(0, 300)), null);
+});
+test("photos follow the home: owner only to change, hidden when it is", async () => {
+  const d = openDb(":memory:");
+  const [a, b] = [(await createUser(d, "a@x.in", "password1"))!, (await createUser(d, "b@x.in", "password1"))!];
+  const { id: _, ...home } = LISTINGS[0];
+  const id = saveListing(d, a.id, { ...home, contact: "12345" })!;
+  const pic = { full: Buffer.from("full"), thumb: Buffer.from("thumb") };
+  assert.equal(addPhoto(d, b.id, id, pic), null);
+  assert.equal(addPhoto(d, b.id, "demo-1", pic), null);
+  const first = addPhoto(d, a.id, id, pic)!;
+  for (let i = 1; i < MAX_PHOTOS; i++) assert.ok(addPhoto(d, a.id, id, pic));
+  assert.equal(addPhoto(d, a.id, id, pic), null);
+  assert.equal(findListings(d, {}).find((l) => l.id === id)?.cover, first);
+  assert.equal(Buffer.from(readPhoto(d, first, "thumb")!).toString(), "thumb");
+  setTaken(d, a.id, id, true);
+  assert.equal(readPhoto(d, first, "full"), undefined);
+  assert.ok(readPhoto(d, first, "full", a.id));
+  deletePhoto(d, b.id, first);
+  assert.equal(photoIds(d, id).length, MAX_PHOTOS);
+  deletePhoto(d, a.id, first);
+  assert.equal(photoIds(d, id).length, MAX_PHOTOS - 1);
+  deleteListing(d, a.id, id);
+  assert.equal((d.prepare("SELECT count(*) AS n FROM photos").get() as { n: number }).n, 0);
 });

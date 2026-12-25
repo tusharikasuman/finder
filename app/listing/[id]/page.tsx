@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db, getListing, hasReported, ownerContact, ownListings } from "@/lib/db";
+import { photoIds } from "@/lib/photos";
 import { currentUser } from "@/lib/session";
 import { report } from "@/app/post/actions";
 import { KINDS } from "@/lib/types";
@@ -12,6 +13,7 @@ export default async function ListingPage({ params }: { params: Promise<{ id: st
   if (!h) notFound();
   const sample = h.id.startsWith("demo-");
   const mine = !!user && ownListings(db(), user.id).some((o) => o.id === h.id);
+  const photos = photoIds(db(), h.id);
   const months = h.deposit / h.rent;
   return (
     <>
@@ -20,6 +22,9 @@ export default async function ListingPage({ params }: { params: Promise<{ id: st
         <h1>{h.title}</h1>
         <p className="lead">{h.locality}, {h.city}. Near {h.hub}.</p>
       </section>
+      {photos.length > 0 && <section className="band gallery" aria-label="Photos">
+        {photos.map((p, i) => <a key={p} href={`/photos/${p}`}><img src={`/photos/${p}${i ? "?s=thumb" : ""}`} alt={`Photo ${i + 1} of ${h.title}`} /></a>)}
+      </section>}
       <section className="band two">
         <div>
           <p className="lead">{h.about}</p>

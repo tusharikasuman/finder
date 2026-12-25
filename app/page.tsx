@@ -35,6 +35,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Q> 
           {homes.map((h) => (
             <li key={h.id}>
               <Link href={`/listing/${h.id}`} className="home">
+                {h.cover && <img src={`/photos/${h.cover}?s=thumb`} alt="" loading="lazy" />}
                 <span className="price">{inr(h.rent)}<small> a month</small></span>
                 <h3>{h.title}</h3>
                 <p>{h.locality}, {h.city}<br />Near {h.hub}</p>

@@ -2,6 +2,7 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db, deleteListing, reportListing, saveListing, setTaken } from "@/lib/db";
+import { deletePhoto } from "@/lib/photos";
 import { requireUser } from "@/lib/session";
 import { AMENITIES, CITIES } from "@/lib/types";
 
@@ -29,7 +30,7 @@ export async function saveHome(data: FormData) {
   const amenities = AMENITIES.filter((a) => data.getAll("amenities").includes(a)).join(",");
   const saved = saveListing(db(), user.id, { ...p.data, amenities }, id || undefined);
   if (!saved) redirect(id ? "/account" : "/post?error=limit");
-  redirect(`/listing/${saved}`);
+  redirect(id ? `/listing/${saved}` : `/post/photos?id=${saved}`);
 }
 
 export async function toggleTaken(data: FormData) {
@@ -46,4 +47,8 @@ export async function report(data: FormData) {
   const reason = z.enum(["fake", "taken", "wrong", "money"]).safeParse(data.get("reason"));
   if (reason.success) reportListing(db(), user.id, id, reason.data);
   redirect(`/listing/${encodeURIComponent(id)}`);
+}
+export async function removePhoto(data: FormData) {
+  deletePhoto(db(), (await requireUser("/account")).id, String(data.get("id")));
+  redirect(`/post/photos?id=${encodeURIComponent(String(data.get("listing")))}`);
 }
