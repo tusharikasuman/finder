@@ -5,6 +5,7 @@ import { photoIds } from "@/lib/photos";
 import { currentUser } from "@/lib/session";
 import { report } from "@/app/post/actions";
 import { KINDS } from "@/lib/types";
+import { HomeArt } from "@/app/art";
 import { FURNISHING, GENDER, inr } from "@/lib/format";
 
 export default async function ListingPage({ params }: { params: Promise<{ id: string }> }) {
@@ -17,10 +18,11 @@ export default async function ListingPage({ params }: { params: Promise<{ id: st
   const months = h.deposit / h.rent;
   return (
     <>
-      <section className="band hero">
-        <p><Link href={`/?city=${h.city}`}>All homes in {h.city}</Link></p>
+      <section className={photos.length ? "band hero" : "band hero split"}>
+        <div><p><Link href={`/?city=${h.city}`}>All homes in {h.city}</Link>{sample && <> <span className="sample">Sample</span></>}</p>
         <h1>{h.title}</h1>
-        <p className="lead">{h.locality}, {h.city}. Near {h.hub}.</p>
+        <p className="lead">{h.locality}, {h.city}. Near {h.hub}.</p></div>
+        {photos.length === 0 && <HomeArt id={h.id} city={h.city} kind={h.kind} />}
       </section>
       {photos.length > 0 && <section className="band gallery" aria-label="Photos">
         {photos.map((p, i) => <a key={p} href={`/photos/${p}`}><img src={`/photos/${p}${i ? "?s=thumb" : ""}`} alt={`Photo ${i + 1} of ${h.title}`} /></a>)}
@@ -28,22 +30,20 @@ export default async function ListingPage({ params }: { params: Promise<{ id: st
       <section className="band two">
         <div>
           <p className="lead">{h.about}</p>
-          <p className="tags"><span>{KINDS[h.kind]}</span><span>{GENDER[h.gender]}</span><span>{FURNISHING[h.furnishing]}</span>{h.meals ? <span>Meals included</span> : null}{h.amenities.split(",").filter(Boolean).map((a) => <span key={a}>{a}</span>)}{sample && <span className="sample">Sample</span>}</p>
+          <ul className="has">{[KINDS[h.kind], GENDER[h.gender], FURNISHING[h.furnishing], h.meals ? "Meals included" : "", ...h.amenities.split(",")].filter(Boolean).map((a) => <li key={a}>{a}</li>)}</ul>
           <h2>Contact</h2>
           {sample ? <p>This is a sample home, so there&rsquo;s nobody to contact.</p>
             : mine ? <p>This is your home. <Link href="/account">Manage it</Link></p>
             : user && !user.verified ? <p><Link href={`/verify?next=/listing/${h.id}`}>Confirm your email to see the owner&rsquo;s contact</Link></p>
             : user ? <><p className="lead"><b>{ownerContact(db(), h.id)}</b></p><p>Visit before you pay. Never send a token amount or deposit for a home you haven&rsquo;t seen.</p></>
             : <p><Link href={`/signin?next=/listing/${h.id}`}>Sign in to see the owner&rsquo;s contact</Link></p>}
-          <h2>Next steps</h2>
-          <p>{h.kind === "flat" && <><Link href={`/flatmates?city=${h.city}`}>Find someone to split it with</Link><br /></>}
-            <Link href={`/agreement?city=${h.city}`}>Check the agreement before you sign</Link></p>
+          {h.kind === "flat" && <p><Link href={`/flatmates?city=${h.city}`}>Find someone to split it with</Link></p>}
           {user?.verified && !mine && !sample && (hasReported(db(), user.id, h.id) ? <p>You reported this home. Thank you.</p> :
             <details><summary>Report this home</summary><form action={report} className="quiz"><input type="hidden" name="id" value={h.id} />
               <label>What&rsquo;s wrong<select name="reason"><option value="fake">It looks fake</option><option value="taken">Already taken</option><option value="wrong">Details are wrong</option><option value="money">Asked for money before a visit</option></select></label>
               <button>Send report</button></form></details>)}
         </div>
-        <div>
+        <div className="bill">
           <h2>Cash you need to move in</h2>
           <table><tbody>
             <tr><td>First month&rsquo;s rent</td><td>{inr(h.rent)}</td></tr>

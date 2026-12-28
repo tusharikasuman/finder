@@ -64,8 +64,8 @@ export function openDb(path: string) {
   return db;
 }
 
-const g = globalThis as { __basera?: DatabaseSync };
-export const db = () => (g.__basera ??= openDb(process.env.DB_PATH || "data/app.db"));
+const g = globalThis as { __appDb?: DatabaseSync };
+export const db = () => (g.__appDb ??= openDb(process.env.DB_PATH || "data/app.db"));
 
 /** Homes reported by this many different accounts stop showing until someone looks at them. */
 export const REPORTS_TO_HIDE = 3;

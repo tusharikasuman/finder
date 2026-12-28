@@ -1,3 +1,5 @@
+import { NAME } from "./brand.ts";
+
 /** Where links in emails point. Never taken from the request, which a visitor could forge. */
 function appUrl() {
   const url = process.env.APP_URL || (process.env.NODE_ENV === "production" ? "" : "http://localhost:3000");
@@ -15,7 +17,7 @@ async function send(to: string, subject: string, text: string) {
   const res = await fetch(`${process.env.RESEND_BASE_URL || "https://api.resend.com"}/emails`, {
     method: "POST",
     headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
-    body: JSON.stringify({ from: process.env.MAIL_FROM || "Basera <onboarding@resend.dev>", to: [to], subject, text }),
+    body: JSON.stringify({ from: process.env.MAIL_FROM || `${NAME} <onboarding@resend.dev>`, to: [to], subject, text }),
     signal: AbortSignal.timeout(10_000),
   });
   if (!res.ok) throw new Error(`email service answered ${res.status}`);
@@ -29,8 +31,8 @@ async function attempt(work: () => Promise<void>) {
   }
 }
 
-export const sendVerify = (to: string, token: string, next: string) => attempt(() => send(to, "Confirm your email for Basera",
-  `Confirm your email to start using Basera:\n\n${appUrl()}/verify?token=${token}&next=${encodeURIComponent(next)}\n\nThe link works for 24 hours. If you didn't join Basera, ignore this email.`));
+export const sendVerify = (to: string, token: string, next: string) => attempt(() => send(to, `Confirm your email for ${NAME}`,
+  `Confirm your email to start using ${NAME}:\n\n${appUrl()}/verify?token=${token}&next=${encodeURIComponent(next)}\n\nThe link works for 24 hours. If you didn't join ${NAME}, ignore this email.`));
 
-export const sendReset = (to: string, token: string) => attempt(() => send(to, "Reset your Basera password",
+export const sendReset = (to: string, token: string) => attempt(() => send(to, `Reset your ${NAME} password`,
   `Choose a new password:\n\n${appUrl()}/reset?token=${token}\n\nThe link works once, for one hour. If you didn't ask for this, ignore this email and your password stays the same.`));

@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { db } from "./db";
 import { SESSION_DAYS, sessionUser, startSession } from "./auth";
 
-export const COOKIE = "basera_session";
+export const COOKIE = "session";
 
 export async function currentUser() {
   const token = (await cookies()).get(COOKIE)?.value;

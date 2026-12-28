@@ -10,7 +10,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
 import { addPhoto, deletePhoto, MAX_PHOTOS, photoIds, preparePhoto, readPhoto } from "../lib/photos.ts";
-import { quoteFound } from "../lib/quote.ts";
 import type { Habits } from "../lib/types.ts";
 
 const base: Habits = { city: "Pune", gender: "woman", wants: "any", budget: 20000, food: "veg", vegHome: 0, smoking: "never", sleep: "early", tidy: 4, guests: "rarely" };
@@ -62,14 +61,6 @@ test("contact is revealed only when both people say hi", () => {
   deleteProfile(d, "a");
   assert.equal(sentInterests(d, b.id).size, 0);
 });
-test("quotes match despite whitespace, case and curly quotes, but not when invented", () => {
-  const text = "The Licensee shall  pay\nRs. 20,000 and the Licensor\u2019s decision is final.";
-  assert.ok(quoteFound(text, "licensee shall pay Rs. 20,000"));
-  assert.ok(quoteFound(text, "Licensor's decision ... is final"));
-  assert.ok(!quoteFound(text, "deposit is non-refundable"));
-  assert.ok(!quoteFound(text, "..."));
-});
-
 test("accounts: login, sessions, expiry and one account per email", async () => {
   const d = openDb(":memory:");
   const u = (await createUser(d, " Me@Example.com ", "correct horse"))!;
@@ -123,7 +114,7 @@ test("three different people hide a home; one person or the owner cannot", async
   assert.ok(getListing(d, "demo-1"));
 });
 test("a database from the first version is upgraded in place", () => {
-  const dir = mkdtempSync(join(tmpdir(), "basera-"));
+  const dir = mkdtempSync(join(tmpdir(), "homes-"));
   const file = join(dir, "old.db");
   const old = new DatabaseSync(file);
   old.exec(`CREATE TABLE listings (id TEXT PRIMARY KEY, city TEXT NOT NULL, locality TEXT NOT NULL, hub TEXT NOT NULL, kind TEXT NOT NULL,

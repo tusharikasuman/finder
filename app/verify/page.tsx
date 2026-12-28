@@ -24,7 +24,7 @@ export default async function Verify({ searchParams }: { searchParams: Promise<R
         {sp.error && ERRORS[sp.error] && <p role="alert" className="alert">{ERRORS[sp.error]}</p>}
         {sp.token ? <form action={confirm}><input type="hidden" name="token" value={sp.token} /><input type="hidden" name="next" value={next} /><button>Confirm this email</button></form>
           : <>
-            <p className="lead">{sp.error ? "You need a confirmed email" : "We sent you a link. Open it"} to post homes, see contacts, match with flatmates and check agreements. It might be in your spam folder.</p>
+            <p className="lead">{sp.error ? "You need a confirmed email" : "We sent you a link. Open it"} to post homes, see contacts and match with flatmates. It might be in your spam folder.</p>
             {sp.sent && <p role="status"><b>Sent.</b> The newest link is the one that works.</p>}
             <form action={resend}><input type="hidden" name="next" value={next} /><button>Send it again</button></form>
           </>}

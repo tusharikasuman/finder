@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { NAME } from "@/lib/brand";
 import { safeNext } from "@/lib/auth";
 import { currentUser } from "@/lib/session";
 import { enter } from "@/app/account/actions";
@@ -19,7 +20,7 @@ export default async function SignIn({ searchParams }: { searchParams: Promise<R
   const other = `/signin?${join ? "" : "mode=join&"}next=${encodeURIComponent(next)}`;
   return (
     <>
-      <section className="band hero"><h1>{join ? "Join Basera" : "Sign in"}</h1>
+      <section className="band hero"><h1>{join ? `Join ${NAME}` : "Sign in"}</h1>
         <p className="lead">{join ? "Already have an account?" : "New here?"} <Link href={other}>{join ? "Sign in" : "Create an account"}</Link></p></section>
       <section className="band">
         {sp.error && ERRORS[sp.error] && <p role="alert" className="alert">{ERRORS[sp.error]}</p>}
