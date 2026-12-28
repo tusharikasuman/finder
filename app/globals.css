@@ -23,7 +23,7 @@ img,svg{display:block}img{max-width:100%;object-fit:cover;background:var(--soft)
 .logo{display:flex;align-items:center;gap:10px;font-size:30px;line-height:1.3;text-decoration:none;margin-right:auto}.logo svg{width:44px;fill:var(--hot);transition:rotate .25s}.logo:hover svg{rotate:-12deg}
 nav{display:flex;flex-wrap:wrap;gap:0 22px}nav a{padding:10px 0;font-weight:600;text-decoration:none}nav a:hover{text-decoration:underline;text-decoration-thickness:3px}
 .hero{background:var(--sky)}.hero>:last-child{margin-bottom:0}
-.foot{background:var(--road);color:#e4e9ff;padding-block:22px;font-size:15px}.foot p{margin:0}
+.foot{background:var(--road);color:#e4e9ff;padding-block:22px;font-size:15px}.foot p{margin:0}.foot a:hover{color:inherit}
 
 .art .wall,.person .wall{fill:var(--wall)}.shade{fill:var(--shade)}.dark{fill:var(--shade)}.trim{fill:var(--trim)}.tile{fill:var(--tile)}.bloom{fill:var(--bloom)}.hill{fill:var(--hill)}.far{fill:var(--far)}
 .trunk{fill:#6b4630}.tank{fill:light-dark(#232b45,#5a6391)}.orb{fill:light-dark(#ffc23d,#f3efd6)}.line{fill:none;stroke:var(--trim);stroke-width:2.5}

@@ -114,6 +114,20 @@ export function saveListing(d: DatabaseSync, owner: string, p: NewListing, id?: 
   d.prepare(`INSERT INTO listings (id, owner_id, ${cols.join(",")}) VALUES (?, ?, ${cols.map(() => "?").join(",")})`).run(fresh, owner, ...vals);
   return fresh;
 }
+/** Adds homes collected in a spreadsheet, or updates the ones added before. All or nothing. */
+export function importHomes(d: DatabaseSync, homes: (NewListing & { id: string; taken: number })[]) {
+  const cols = [...LISTING_COLS, "contact", "taken"] as const;
+  const exists = d.prepare("SELECT 1 FROM listings WHERE id = ?");
+  const put = d.prepare(`INSERT INTO listings (${cols.join(",")}) VALUES (${cols.map(() => "?").join(",")})
+    ON CONFLICT (id) DO UPDATE SET ${cols.filter((c) => c !== "id").map((c) => `${c} = excluded.${c}`).join(", ")}`);
+  let updated = 0;
+  d.exec("BEGIN IMMEDIATE");
+  try {
+    for (const h of homes) { if (exists.get(h.id)) updated++; put.run(...cols.map((c) => h[c])); }
+    d.exec("COMMIT");
+  } catch (e) { d.exec("ROLLBACK"); throw e; }
+  return { added: homes.length - updated, updated };
+}
 export const setTaken = (d: DatabaseSync, owner: string, id: string, taken: boolean) =>
   d.prepare("UPDATE listings SET taken = ? WHERE id = ? AND owner_id = ?").run(taken ? 1 : 0, id, owner);
 export const deleteListing = (d: DatabaseSync, owner: string, id: string) =>
@@ -121,7 +135,7 @@ export const deleteListing = (d: DatabaseSync, owner: string, id: string) =>
 
 /** One report per person per home; owners can't report their own and samples can't be reported. */
 export const reportListing = (d: DatabaseSync, user: string, id: string, reason: string) =>
-  d.prepare("INSERT OR IGNORE INTO reports (listing_id, user_id, reason) SELECT id, ?, ? FROM listings WHERE id = ? AND owner_id IS NOT NULL AND owner_id <> ?").run(user, reason, id, user);
+  d.prepare("INSERT OR IGNORE INTO reports (listing_id, user_id, reason) SELECT id, ?, ? FROM listings WHERE id = ? AND id NOT LIKE 'demo-%' AND owner_id IS NOT ?").run(user, reason, id, user);
 export const hasReported = (d: DatabaseSync, user: string, id: string) =>
   !!d.prepare("SELECT 1 FROM reports WHERE user_id = ? AND listing_id = ?").get(user, id);
 

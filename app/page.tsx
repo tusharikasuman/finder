@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { db, findListings } from "@/lib/db";
+import { cleanArea } from "@/lib/areas";
 import { CITIES, KINDS, isCity } from "@/lib/types";
 import { GENDER, inr } from "@/lib/format";
+import AreaInput from "./area-input";
 import { CityArt, HomeArt } from "./art";
 
 type Q = Record<string, string | string[] | undefined>;
@@ -14,7 +16,9 @@ export default async function Home({ searchParams }: { searchParams: Promise<Q> 
   const who = ["women", "men"].includes(s("who")) ? s("who") : "";
   const max = Math.max(0, Math.floor(Number(s("max")) || 0));
   const q = s("q").slice(0, 80);
-  const everywhere = findListings(db(), { kind, who, max, q });
+  // "DLF Ph 3" should find homes in "DLF Phase 3".
+  const searched = (city ? [city] : [...CITIES]).filter(isCity).map((c) => cleanArea(c, q)).find((a) => a !== q) ?? q;
+  const everywhere = findListings(db(), { kind, who, max, q: searched });
   const homes = city ? everywhere.filter((h) => h.city === city) : everywhere;
   // Changing city keeps the other filters.
   const to = (c: string) => {
@@ -37,7 +41,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Q> 
       <section className="band road">
         <form className="search" key={JSON.stringify([city, kind, who, max, q])}>
           {city && <input type="hidden" name="city" value={city} />}
-          <label>Area or tech park<input name="q" defaultValue={q} placeholder="HSR, HITEC City" /></label>
+          <label>Area or tech park<AreaInput name="q" defaultValue={q} placeholder="HSR, HITEC City" /></label>
           <label>Type<select name="kind" defaultValue={kind}><option value="">Any type</option>{Object.entries(KINDS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
           <label>Rent up to<input name="max" type="number" min="0" step="500" defaultValue={max || ""} placeholder="₹ a month" /></label>
           <label>For<select name="who" defaultValue={who}><option value="">Anyone</option><option value="women">A woman</option><option value="men">A man</option></select></label>

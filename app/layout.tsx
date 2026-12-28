@@ -20,7 +20,8 @@ export default async function Layout({ children }: { children: React.ReactNode }
           <nav><Link href="/">Homes</Link><Link href="/flatmates">Flatmates</Link><Link href="/post">Post a home</Link>{await currentUser() ? <Link href="/account">Account</Link> : <Link href="/signin">Sign in</Link>}</nav>
         </header>
         <main>{children}</main>
-        <footer className="band foot"><p>Homes and people marked &ldquo;Sample&rdquo; are made up while {NAME} is being built.</p></footer>
+        <footer className="band foot"><p>Homes and people marked &ldquo;Sample&rdquo; are made up while {NAME} is being built.</p>
+          <p>Areas and metro stations: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a></p></footer>
       </body>
     </html>
   );

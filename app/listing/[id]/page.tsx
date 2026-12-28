@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db, getListing, hasReported, ownerContact, ownListings } from "@/lib/db";
+import { nearestMetro } from "@/lib/areas";
 import { photoIds } from "@/lib/photos";
 import { currentUser } from "@/lib/session";
 import { report } from "@/app/post/actions";
@@ -15,6 +16,7 @@ export default async function ListingPage({ params }: { params: Promise<{ id: st
   const sample = h.id.startsWith("demo-");
   const mine = !!user && ownListings(db(), user.id).some((o) => o.id === h.id);
   const photos = photoIds(db(), h.id);
+  const metro = nearestMetro(h.city, h.locality);
   const months = h.deposit / h.rent;
   return (
     <>
@@ -31,6 +33,8 @@ export default async function ListingPage({ params }: { params: Promise<{ id: st
         <div>
           <p className="lead">{h.about}</p>
           <ul className="has">{[KINDS[h.kind], GENDER[h.gender], FURNISHING[h.furnishing], h.meals ? "Meals included" : "", ...h.amenities.split(",")].filter(Boolean).map((a) => <li key={a}>{a}</li>)}</ul>
+          {metro && <><h2>Nearest metro</h2>
+            <p><b>{metro.name}</b>, about {metro.km < 1 ? `${Math.max(1, Math.round(metro.km * 10)) * 100} m` : `${metro.km.toFixed(1)} km`} from the middle of {h.locality} in a straight line. Ask how far it is from the home itself.</p></>}
           <h2>Contact</h2>
           {sample ? <p>This is a sample home, so there&rsquo;s nobody to contact.</p>
             : mine ? <p>This is your home. <Link href="/account">Manage it</Link></p>
