@@ -14,6 +14,7 @@ export default async function Account({ searchParams }: { searchParams: Promise<
       <section className="band hero"><h1>Your homes</h1><p className="lead">{user.email}</p><Link className="button" href="/post">Post a home</Link></section>
       <section className="band">
         {error && <p role="alert" className="alert">{error === "wait" ? "Too many tries. Wait a while and try again." : "That password isn't right, so your account wasn't deleted."}</p>}
+        {!user.verified && <p className="alert">Your email isn&rsquo;t confirmed yet. <Link href="/verify">Confirm it</Link> to post homes and see contacts.</p>}
         {homes.length === 0 && <p>You haven&rsquo;t posted a home yet.</p>}
         {homes.map((h) => (
           <div key={h.id} className="own">
@@ -21,6 +22,7 @@ export default async function Account({ searchParams }: { searchParams: Promise<
             <p>{h.locality}, {h.city} · {inr(h.rent)} a month · <b>{h.reports >= REPORTS_TO_HIDE ? "Hidden after several reports" : h.taken ? "Marked as taken" : "Showing in search"}</b></p>
             <div className="row">
               <Link href={`/post?id=${h.id}`}>Edit</Link>
+              <Link href={`/post/photos?id=${h.id}`}>Photos</Link>
               <form action={toggleTaken}><input type="hidden" name="id" value={h.id} /><input type="hidden" name="taken" value={h.taken ? "" : "1"} /><button className="plain">{h.taken ? "Show it again" : "Mark as taken"}</button></form>
               <details><summary>Delete</summary><form action={removeHome}><input type="hidden" name="id" value={h.id} /><button>Delete this home for good</button></form></details>
             </div>

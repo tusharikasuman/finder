@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { db } from "./db";
 import { SESSION_DAYS, sessionUser, startSession } from "./auth";
 
-export const COOKIE = "basera_session";
+export const COOKIE = "session";
 
 export async function currentUser() {
   const token = (await cookies()).get(COOKIE)?.value;
@@ -11,6 +11,12 @@ export async function currentUser() {
 }
 export async function requireUser(next: string) {
   return (await currentUser()) ?? redirect(`/signin?next=${encodeURIComponent(next)}`);
+}
+/** For anything other people see or that costs money. */
+export async function requireVerified(next: string) {
+  const user = await requireUser(next);
+  if (!user.verified) redirect(`/verify?next=${encodeURIComponent(next)}`);
+  return user;
 }
 export async function signIn(userId: string) {
   (await cookies()).set(COOKIE, startSession(db(), userId), {

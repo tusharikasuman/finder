@@ -35,13 +35,23 @@ export function openDb(path: string) {
     CREATE TABLE IF NOT EXISTS sessions (
       token TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires INTEGER NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS email_tokens (
+      token TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, kind TEXT NOT NULL, expires INTEGER NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS reports (
       listing_id TEXT NOT NULL REFERENCES listings(id) ON DELETE CASCADE,
       user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       reason TEXT NOT NULL, PRIMARY KEY (listing_id, user_id)
-    );`);
-  // Databases made before owners could post homes lack these columns.
-  const has = new Set((db.prepare("PRAGMA table_info(listings)").all() as { name: string }[]).map((c) => c.name));
+    );
+    CREATE TABLE IF NOT EXISTS photos (
+      n INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE,
+      listing_id TEXT NOT NULL REFERENCES listings(id) ON DELETE CASCADE, full BLOB NOT NULL, thumb BLOB NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS photos_by_listing ON photos (listing_id, n);`);
+  // Databases made by earlier versions lack these columns.
+  const columns = (table: string) => new Set((db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name));
+  if (!columns("users").has("verified")) db.exec("ALTER TABLE users ADD COLUMN verified INTEGER NOT NULL DEFAULT 0");
+  const has = columns("listings");
   if (!has.has("owner_id")) db.exec("ALTER TABLE listings ADD COLUMN owner_id TEXT REFERENCES users(id) ON DELETE CASCADE");
   if (!has.has("contact")) db.exec("ALTER TABLE listings ADD COLUMN contact TEXT NOT NULL DEFAULT ''");
   if (!has.has("taken")) db.exec("ALTER TABLE listings ADD COLUMN taken INTEGER NOT NULL DEFAULT 0");
@@ -54,13 +64,13 @@ export function openDb(path: string) {
   return db;
 }
 
-const g = globalThis as { __basera?: DatabaseSync };
-export const db = () => (g.__basera ??= openDb(process.env.DB_PATH || "data/app.db"));
+const g = globalThis as { __appDb?: DatabaseSync };
+export const db = () => (g.__appDb ??= openDb(process.env.DB_PATH || "data/app.db"));
 
 /** Homes reported by this many different accounts stop showing until someone looks at them. */
 export const REPORTS_TO_HIDE = 3;
 const REPORTS = "(SELECT count(*) FROM reports r WHERE r.listing_id = listings.id)";
-const VISIBLE = `taken = 0 AND ${REPORTS} < ${REPORTS_TO_HIDE}`;
+export const VISIBLE = `taken = 0 AND ${REPORTS} < ${REPORTS_TO_HIDE}`;
 const L = LISTING_COLS.join(",");
 
 export type Filters = { city?: string; kind?: string; max?: number; who?: string; q?: string };
@@ -73,7 +83,7 @@ export function findListings(d: DatabaseSync, f: Filters): Listing[] {
   if (f.max) add("rent <= ?", f.max);
   if (f.who) add("gender IN ('any', ?)", f.who);
   if (f.q) add("instr(lower(locality || ' ' || hub || ' ' || title), lower(?)) > 0", f.q);
-  const sql = `SELECT ${L} FROM listings WHERE ${where.join(" AND ")} ORDER BY rent`;
+  const sql = `SELECT ${L}, (SELECT id FROM photos WHERE listing_id = listings.id ORDER BY n LIMIT 1) AS cover FROM listings WHERE ${where.join(" AND ")} ORDER BY rent`;
   return d.prepare(sql).all(...args) as unknown as Listing[];
 }
 
@@ -90,7 +100,7 @@ export const ownerContact = (d: DatabaseSync, id: string) =>
   (d.prepare(`SELECT contact FROM listings WHERE id = ? AND ${VISIBLE}`).get(id) as { contact: string } | undefined)?.contact ?? "";
 
 export const MAX_HOMES = 10;
-export type NewListing = Omit<Listing, "id"> & { contact: string };
+export type NewListing = Omit<Listing, "id" | "cover"> & { contact: string };
 /** Adds a home, or edits one the owner already has. Null if it isn't theirs or they are at the limit. */
 export function saveListing(d: DatabaseSync, owner: string, p: NewListing, id?: string) {
   const cols = [...LISTING_COLS.filter((c) => c !== "id"), "contact"] as (keyof NewListing)[];
@@ -104,6 +114,20 @@ export function saveListing(d: DatabaseSync, owner: string, p: NewListing, id?: 
   d.prepare(`INSERT INTO listings (id, owner_id, ${cols.join(",")}) VALUES (?, ?, ${cols.map(() => "?").join(",")})`).run(fresh, owner, ...vals);
   return fresh;
 }
+/** Adds homes collected in a spreadsheet, or updates the ones added before. All or nothing. */
+export function importHomes(d: DatabaseSync, homes: (NewListing & { id: string; taken: number })[]) {
+  const cols = [...LISTING_COLS, "contact", "taken"] as const;
+  const exists = d.prepare("SELECT 1 FROM listings WHERE id = ?");
+  const put = d.prepare(`INSERT INTO listings (${cols.join(",")}) VALUES (${cols.map(() => "?").join(",")})
+    ON CONFLICT (id) DO UPDATE SET ${cols.filter((c) => c !== "id").map((c) => `${c} = excluded.${c}`).join(", ")}`);
+  let updated = 0;
+  d.exec("BEGIN IMMEDIATE");
+  try {
+    for (const h of homes) { if (exists.get(h.id)) updated++; put.run(...cols.map((c) => h[c])); }
+    d.exec("COMMIT");
+  } catch (e) { d.exec("ROLLBACK"); throw e; }
+  return { added: homes.length - updated, updated };
+}
 export const setTaken = (d: DatabaseSync, owner: string, id: string, taken: boolean) =>
   d.prepare("UPDATE listings SET taken = ? WHERE id = ? AND owner_id = ?").run(taken ? 1 : 0, id, owner);
 export const deleteListing = (d: DatabaseSync, owner: string, id: string) =>
@@ -111,7 +135,7 @@ export const deleteListing = (d: DatabaseSync, owner: string, id: string) =>
 
 /** One report per person per home; owners can't report their own and samples can't be reported. */
 export const reportListing = (d: DatabaseSync, user: string, id: string, reason: string) =>
-  d.prepare("INSERT OR IGNORE INTO reports (listing_id, user_id, reason) SELECT id, ?, ? FROM listings WHERE id = ? AND owner_id IS NOT NULL AND owner_id <> ?").run(user, reason, id, user);
+  d.prepare("INSERT OR IGNORE INTO reports (listing_id, user_id, reason) SELECT id, ?, ? FROM listings WHERE id = ? AND id NOT LIKE 'demo-%' AND owner_id IS NOT ?").run(user, reason, id, user);
 export const hasReported = (d: DatabaseSync, user: string, id: string) =>
   !!d.prepare("SELECT 1 FROM reports WHERE user_id = ? AND listing_id = ?").get(user, id);
 
