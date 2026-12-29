@@ -27,19 +27,19 @@ export async function save(data: FormData) {
   const user = await requireVerified("/flatmates");
   const p = Form.safeParse(Object.fromEntries(data));
   if (!p.success) redirect("/flatmates?edit=1&error=1");
-  saveProfile(db(), user.id, p.data);
+  await saveProfile(await db(), user.id, p.data);
   redirect("/flatmates");
 }
 
 export async function sayHi(data: FormData) {
-  const me = profileByToken(db(), (await requireVerified("/flatmates")).id);
+  const me = await profileByToken(await db(), (await requireVerified("/flatmates")).id);
   if (!me) redirect("/flatmates");
-  const other = peopleIn(db(), me.city, me.id).find((p) => p.id === data.get("id"));
-  if (other && match(me, other)) addInterest(db(), me.id, other.id);
+  const other = (await peopleIn(await db(), me.city, me.id)).find((p) => p.id === data.get("id"));
+  if (other && match(me, other)) await addInterest(await db(), me.id, other.id);
   redirect("/flatmates");
 }
 
 export async function remove() {
-  deleteProfile(db(), (await requireUser("/flatmates")).id);
+  await deleteProfile(await db(), (await requireUser("/flatmates")).id);
   redirect("/flatmates");
 }

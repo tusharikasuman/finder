@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from "node:crypto";
-import type { DatabaseSync } from "node:sqlite";
+import type { Db } from "./pg.ts";
 
 export type User = { id: string; email: string; verified: number };
 export const SESSION_DAYS = 30;
@@ -18,65 +18,63 @@ async function verify(password: string, stored: string) {
 const norm = (email: string) => email.trim().toLowerCase();
 
 /** Null when the email is already registered. */
-export async function createUser(d: DatabaseSync, email: string, password: string): Promise<User | null> {
+export async function createUser(d: Db, email: string, password: string): Promise<User | null> {
   const u = { id: randomUUID(), email: norm(email), verified: 0 };
-  const r = d.prepare("INSERT OR IGNORE INTO users (id, email, pass) VALUES (?, ?, ?)").run(u.id, u.email, await hash(password));
-  return Number(r.changes) ? u : null;
+  return (await d.run("INSERT INTO users (id, email, pass) VALUES (?, ?, ?) ON CONFLICT DO NOTHING", u.id, u.email, await hash(password))) ? u : null;
 }
 
 // Checked when the email is unknown, so response time doesn't reveal who has an account.
 const decoy = `${"00".repeat(16)}:${"00".repeat(64)}`;
-export async function checkLogin(d: DatabaseSync, email: string, password: string): Promise<User | null> {
-  const row = d.prepare("SELECT id, email, verified, pass FROM users WHERE email = ?").get(norm(email)) as (User & { pass: string }) | undefined;
+export async function checkLogin(d: Db, email: string, password: string): Promise<User | null> {
+  const row = await d.get<User & { pass: string }>("SELECT id, email, verified, pass FROM users WHERE email = ?", norm(email));
   const ok = await verify(password, row?.pass ?? decoy);
   return ok && row ? { id: row.id, email: row.email, verified: row.verified } : null;
 }
 
 // Only a hash of the session token is stored, so a leaked database can't be used to sign in.
 const digest = (token: string) => createHash("sha256").update(token).digest("hex");
-export function startSession(d: DatabaseSync, userId: string, now = Date.now()) {
+export async function startSession(d: Db, userId: string, now = Date.now()) {
   const token = randomBytes(32).toString("base64url");
-  d.prepare("DELETE FROM sessions WHERE expires < ?").run(now);
-  d.prepare("INSERT INTO sessions (token, user_id, expires) VALUES (?, ?, ?)").run(digest(token), userId, now + SESSION_DAYS * 86_400_000);
+  await d.run("DELETE FROM sessions WHERE expires < ?", now);
+  await d.run("INSERT INTO sessions (token, user_id, expires) VALUES (?, ?, ?)", digest(token), userId, now + SESSION_DAYS * 86_400_000);
   return token;
 }
-export const sessionUser = (d: DatabaseSync, token: string, now = Date.now()) =>
-  d.prepare("SELECT u.id, u.email, u.verified FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ? AND s.expires > ?").get(digest(token), now) as User | undefined;
-export const endSession = (d: DatabaseSync, token: string) => d.prepare("DELETE FROM sessions WHERE token = ?").run(digest(token));
+export const sessionUser = (d: Db, token: string, now = Date.now()) =>
+  d.get<User>("SELECT u.id, u.email, u.verified FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ? AND s.expires > ?", digest(token), now);
+export const endSession = (d: Db, token: string) => d.run("DELETE FROM sessions WHERE token = ?", digest(token));
 
-export const userByEmail = (d: DatabaseSync, email: string) =>
-  d.prepare("SELECT id, email, verified FROM users WHERE email = ?").get(norm(email)) as User | undefined;
+export const userByEmail = (d: Db, email: string) =>
+  d.get<User>("SELECT id, email, verified FROM users WHERE email = ?", norm(email));
 
 type Kind = "verify" | "reset";
 const LIFE: Record<Kind, number> = { verify: 24 * 3_600_000, reset: 3_600_000 };
 /** A single-use token for an email link. Replaces any earlier one of the same kind; only its hash is stored. */
-export function issueToken(d: DatabaseSync, userId: string, kind: Kind, now = Date.now()) {
+export async function issueToken(d: Db, userId: string, kind: Kind, now = Date.now()) {
   const token = randomBytes(32).toString("base64url");
-  d.prepare("DELETE FROM email_tokens WHERE (user_id = ? AND kind = ?) OR expires < ?").run(userId, kind, now);
-  d.prepare("INSERT INTO email_tokens (token, user_id, kind, expires) VALUES (?, ?, ?, ?)").run(digest(token), userId, kind, now + LIFE[kind]);
+  await d.run("DELETE FROM email_tokens WHERE (user_id = ? AND kind = ?) OR expires < ?", userId, kind, now);
+  await d.run("INSERT INTO email_tokens (token, user_id, kind, expires) VALUES (?, ?, ?, ?)", digest(token), userId, kind, now + LIFE[kind]);
   return token;
 }
-export function verifyEmail(d: DatabaseSync, userId: string, token: string, now = Date.now()) {
-  const r = d.prepare("DELETE FROM email_tokens WHERE token = ? AND user_id = ? AND kind = 'verify' AND expires > ?").run(digest(token), userId, now);
-  if (!Number(r.changes)) return false;
-  d.prepare("UPDATE users SET verified = 1 WHERE id = ?").run(userId);
+export const verifyEmail = (db: Db, userId: string, token: string, now = Date.now()) => db.tx(async (d) => {
+  if (!(await d.run("DELETE FROM email_tokens WHERE token = ? AND user_id = ? AND kind = 'verify' AND expires > ?", digest(token), userId, now))) return false;
+  await d.run("UPDATE users SET verified = 1 WHERE id = ?", userId);
   return true;
-}
+});
 /** Sets the password and signs out every session. Returns the user's id, or null for a bad link. */
-export async function resetPassword(d: DatabaseSync, token: string, password: string, now = Date.now()) {
-  const row = d.prepare("DELETE FROM email_tokens WHERE token = ? AND kind = 'reset' AND expires > ? RETURNING user_id AS id").get(digest(token), now) as { id: string } | undefined;
+export const resetPassword = (db: Db, token: string, password: string, now = Date.now()) => db.tx(async (d) => {
+  const row = await d.get<{ id: string }>("DELETE FROM email_tokens WHERE token = ? AND kind = 'reset' AND expires > ? RETURNING user_id AS id", digest(token), now);
   if (!row) return null;
   // Following the link proves they own the address, so it counts as confirming it.
-  d.prepare("UPDATE users SET pass = ?, verified = 1 WHERE id = ?").run(await hash(password), row.id);
-  d.prepare("DELETE FROM sessions WHERE user_id = ?").run(row.id);
-  d.prepare("DELETE FROM email_tokens WHERE user_id = ?").run(row.id);
+  await d.run("UPDATE users SET pass = ?, verified = 1 WHERE id = ?", await hash(password), row.id);
+  await d.run("DELETE FROM sessions WHERE user_id = ?", row.id);
+  await d.run("DELETE FROM email_tokens WHERE user_id = ?", row.id);
   return row.id;
-}
+});
 
-export function deleteUser(d: DatabaseSync, id: string) {
-  d.prepare("DELETE FROM profiles WHERE token = ?").run(id);
-  d.prepare("DELETE FROM users WHERE id = ?").run(id); // homes, sessions and reports go with it
-}
+export const deleteUser = (db: Db, id: string) => db.tx(async (d) => {
+  await d.run("DELETE FROM profiles WHERE token = ?", id);
+  await d.run("DELETE FROM users WHERE id = ?", id); // homes, sessions and reports go with it
+});
 
 /** Allows `max` hits per key in each window. In memory, so it covers one server process. */
 export function limiter(max: number, windowMs: number) {

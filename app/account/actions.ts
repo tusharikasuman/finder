@@ -19,11 +19,11 @@ export async function enter(data: FormData) {
   if (!c.success) return back("invalid");
   const { email, password } = c.data;
   if (joining ? !joins("all") : !tries(email.toLowerCase())) return back("wait");
-  const user = await (joining ? createUser : checkLogin)(db(), email, password);
+  const user = await (joining ? createUser : checkLogin)(await db(), email, password);
   if (!user) return back(joining ? "exists" : "wrong");
   await signIn(user.id);
   if (joining) {
-    const ok = await sendVerify(user.email, issueToken(db(), user.id, "verify"), next);
+    const ok = await sendVerify(user.email, await issueToken(await db(), user.id, "verify"), next);
     redirect(`/verify?${ok ? "" : "error=send&"}next=${encodeURIComponent(next)}`);
   }
   redirect(next);
@@ -32,7 +32,7 @@ export async function enter(data: FormData) {
 export async function signOut() {
   const jar = await cookies();
   const token = jar.get(COOKIE)?.value;
-  if (token) endSession(db(), token);
+  if (token) await endSession(await db(), token);
   jar.delete(COOKIE);
   redirect("/");
 }
@@ -40,8 +40,8 @@ export async function signOut() {
 export async function closeAccount(data: FormData) {
   const user = await requireUser("/account");
   if (!tries(user.email)) redirect("/account?error=wait");
-  if (!(await checkLogin(db(), user.email, String(data.get("password") ?? "").slice(0, 200)))) redirect("/account?error=wrong");
-  deleteUser(db(), user.id);
+  if (!(await checkLogin(await db(), user.email, String(data.get("password") ?? "").slice(0, 200)))) redirect("/account?error=wrong");
+  await deleteUser(await db(), user.id);
   (await cookies()).delete(COOKIE);
   redirect("/");
 }

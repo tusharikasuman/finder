@@ -9,9 +9,9 @@ import Uploader from "./uploader";
 export default async function Photos({ searchParams }: { searchParams: Promise<{ id?: string }> }) {
   const { id = "" } = await searchParams;
   const user = await requireUser(`/post/photos?id=${encodeURIComponent(id)}`);
-  const h = ownListings(db(), user.id).find((o) => o.id === id);
+  const h = (await ownListings(await db(), user.id)).find((o) => o.id === id);
   if (!h) notFound();
-  const photos = photoIds(db(), h.id);
+  const photos = await photoIds(await db(), h.id);
   return (
     <>
       <section className="band hero"><h1>Add photos</h1>

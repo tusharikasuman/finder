@@ -10,7 +10,18 @@ Needs Node 22.13 or newer.
     npm install
     npm run dev        # http://localhost:3000
 
-The SQLite database is created at `data/app.db` on first use, filled with sample homes and people.
+Without a `DATABASE_URL`, `npm run dev` keeps its own Postgres database in `data/local`. Either way, an empty database is
+given its tables and sample homes and people the first time the app opens it.
+
+### Supabase
+
+1. Create a project at https://supabase.com. Pick the Mumbai region and keep the database password somewhere safe.
+2. In the project, press Connect and copy the "Session pooler" address.
+3. Copy `.env.example` to `.env.local`, paste the address as `DATABASE_URL` and put your password in it.
+4. Restart `npm run dev` and open the site. The tables appear under Table Editor in Supabase.
+
+Accounts are the app's own `users` table, not Supabase Auth. Row level security is on with no policies, so Supabase's public
+web API can't read anything; keep it that way, because the tables hold phone numbers and emails.
 
 ### Emails
 
@@ -28,7 +39,8 @@ rent and free beds; flats and rooms use `/post`. A PG with no free beds leaves s
 1. Import `homes-template.csv` into Google Sheets and fill in one row per home. Format the contact column as plain text.
 2. Set `permission` to Yes only when the owner agreed to be listed with that contact.
 3. Download it as CSV and save it as `data/homes.csv`. The `data` folder stays out of git, because the sheet has phone numbers.
-4. `npm run import -- data/homes.csv --check` finds mistakes; without `--check` it adds the homes.
+4. `npm run import -- data/homes.csv --check` finds mistakes; without `--check` it adds the homes, to Supabase if it is
+   connected. If it isn't, stop `npm run dev` first: only one program at a time can use `data/local`.
 
 Import the sheet again to update homes. Set `available` to No to hide one; deleting its row does not. A home is recognised
 by its title, area and contact, so changing one of those adds a new home: hide the old one first.
@@ -45,7 +57,7 @@ by its title, area and contact, so changing one of those adds a new home: hide t
 - `lib/auth.ts`: passwords, sessions and rate limits
 - `lib/mail.ts`: confirmation and password reset emails
 - `lib/photos.ts`: resizing photos and removing their location data (photos are stored in the database)
-- `lib/db.ts`: tables and queries; `lib/seed.ts`: sample data
+- `lib/db.ts`: queries; `lib/schema.ts`: tables; `lib/pg.ts`: the connection; `lib/seed.ts`: sample data
 - `lib/import.ts`: reading the spreadsheet; `lib/areas.ts`: area names and nearest metro
 - `lib/places.json`: areas and stations, © OpenStreetMap contributors (ODbL), rebuilt by `scripts/places.ts`
 - `app/`: pages; `app/art.tsx`: the drawn buildings and people

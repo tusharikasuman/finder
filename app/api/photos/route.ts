@@ -16,10 +16,10 @@ export async function POST(req: Request) {
   const file = form.get("file");
   if (!(file instanceof File)) return fail("Choose a photo.", 400);
   if (file.size > MAX_PHOTO_BYTES) return fail("That photo is over 15 MB.", 413);
-  if (!ownListings(db(), user.id).some((h) => h.id === listing)) return fail("That home isn't yours.", 404);
+  if (!(await ownListings(await db(), user.id)).some((h) => h.id === listing)) return fail("That home isn't yours.", 404);
   if (!perUser(user.id)) return fail("Too many uploads this hour. Try again later.", 429);
   const photo = await preparePhoto(Buffer.from(await file.arrayBuffer()));
   if (!photo) return fail("Use a JPG, PNG or WebP photo.", 415);
-  const id = addPhoto(db(), user.id, listing, photo);
+  const id = await addPhoto(await db(), user.id, listing, photo);
   return id ? Response.json({ id }) : fail(`A home can have up to ${MAX_PHOTOS} photos.`, 409);
 }

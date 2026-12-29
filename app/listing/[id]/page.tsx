@@ -11,13 +11,13 @@ import { FURNISHING, ago, GENDER, inr } from "@/lib/format";
 
 export default async function ListingPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await currentUser();
-  const h = getListing(db(), (await params).id, user?.id);
+  const h = await getListing(await db(), (await params).id, user?.id);
   if (!h) notFound();
   const sample = h.id.startsWith("demo-");
-  const mine = !!user && ownListings(db(), user.id).some((o) => o.id === h.id);
-  const photos = photoIds(db(), h.id);
+  const mine = !!user && (await ownListings(await db(), user.id)).some((o) => o.id === h.id);
+  const photos = await photoIds(await db(), h.id);
   const metro = nearestMetro(h.city, h.locality);
-  const rooms = roomsOf(db(), h.id);
+  const rooms = await roomsOf(await db(), h.id);
   const cheapest = rooms.find((r) => r.rent === h.rent && r.deposit === h.deposit && (r.vacant || !h.vacant));
   const months = h.deposit / h.rent;
   return (
@@ -45,10 +45,10 @@ export default async function ListingPage({ params }: { params: Promise<{ id: st
           {sample ? <p>This is a sample home, so there&rsquo;s nobody to contact.</p>
             : mine ? <p>This is your home. <Link href="/owners">Manage it</Link></p>
             : user && !user.verified ? <p><Link href={`/verify?next=/listing/${h.id}`}>Confirm your email to see the owner&rsquo;s contact</Link></p>
-            : user ? <><p className="lead"><b>{ownerContact(db(), h.id)}</b></p><p>Visit before you pay. Never send a token amount or deposit for a home you haven&rsquo;t seen.</p></>
+            : user ? <><p className="lead"><b>{await ownerContact(await db(), h.id)}</b></p><p>Visit before you pay. Never send a token amount or deposit for a home you haven&rsquo;t seen.</p></>
             : <p><Link href={`/signin?next=/listing/${h.id}`}>Sign in to see the owner&rsquo;s contact</Link></p>}
           {h.kind === "flat" && <p><Link href={`/flatmates?city=${h.city}`}>Find someone to split it with</Link></p>}
-          {user?.verified && !mine && !sample && (hasReported(db(), user.id, h.id) ? <p>You reported this home. Thank you.</p> :
+          {user?.verified && !mine && !sample && (await hasReported(await db(), user.id, h.id) ? <p>You reported this home. Thank you.</p> :
             <details><summary>Report this home</summary><form action={report} className="quiz"><input type="hidden" name="id" value={h.id} />
               <label>What&rsquo;s wrong<select name="reason"><option value="fake">It looks fake</option><option value="taken">Already taken</option><option value="wrong">Details are wrong</option><option value="money">Asked for money before a visit</option></select></label>
               <button>Send report</button></form></details>)}

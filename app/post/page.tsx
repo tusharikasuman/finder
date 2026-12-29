@@ -12,7 +12,7 @@ const opts = (o: Record<string, string>) => Object.entries(o).map(([k, v]) => <o
 export default async function Post({ searchParams }: { searchParams: Promise<{ id?: string; error?: string }> }) {
   const { id, error } = await searchParams;
   const user = await requireVerified(id ? `/post?id=${encodeURIComponent(id)}` : "/post");
-  const h = id ? ownListings(db(), user.id).find((o) => o.id === id) : undefined;
+  const h = id ? (await ownListings(await db(), user.id)).find((o) => o.id === id) : undefined;
   if (id && !h) notFound();
   if (h?.kind === "pg") redirect(`/owners/pg?id=${h.id}`);
   const { pg: _, ...kinds } = KINDS;

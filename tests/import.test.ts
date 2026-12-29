@@ -13,19 +13,19 @@ const sheet = (...rows: Record<string, string>[]) => "\ufeff" + [COLUMNS.join(",
 test("csv cells can hold commas, quotes and line breaks", () =>
   assert.deepEqual(parseCsv('a,"b, ""c""\nd"\r\n,e'), [["a", 'b, "c"\nd'], ["", "e"]]));
 
-test("a sheet row becomes a home, and importing again updates it", () => {
-  const d = openDb(":memory:");
+test("a sheet row becomes a home, and importing again updates it", async () => {
+  const d = await openDb();
   const first = readHomes(sheet({}));
   assert.deepEqual(first.errors, []);
   const { id, ...h } = first.homes[0];
   assert.deepEqual([h.city, h.locality, h.rent, h.kind, h.gender, h.meals, h.amenities, h.taken], ["Gurugram", "Sector 48", 16500, "pg", "women", 1, "Wi-Fi,Laundry", 0]);
-  assert.deepEqual(importHomes(d, first.homes), { added: 1, updated: 0 });
-  assert.equal(ownerContact(d, id), "+91 98000 00000");
-  assert.deepEqual(importHomes(d, readHomes(sheet({ rent: "17000", area: "Sector-48", contact: "+919800000000" })).homes), { added: 0, updated: 1 });
-  assert.equal(getListing(d, id)?.rent, 17000);
-  importHomes(d, readHomes(sheet({ available: "No" })).homes);
-  assert.equal(getListing(d, id), undefined);
-  assert.equal(findListings(d, {}).length, LISTINGS.length);
+  assert.deepEqual(await importHomes(d, first.homes), { added: 1, updated: 0 });
+  assert.equal(await ownerContact(d, id), "+91 98000 00000");
+  assert.deepEqual(await importHomes(d, readHomes(sheet({ rent: "17000", area: "Sector-48", contact: "+919800000000" })).homes), { added: 0, updated: 1 });
+  assert.equal((await getListing(d, id))?.rent, 17000);
+  await importHomes(d, readHomes(sheet({ available: "No" })).homes);
+  assert.equal(await getListing(d, id), undefined);
+  assert.equal((await findListings(d, {})).length, LISTINGS.length);
 });
 
 test("bad rows are refused with their row number", () => {
@@ -40,13 +40,13 @@ test("bad rows are refused with their row number", () => {
 });
 
 test("three people can hide an imported home", async () => {
-  const d = openDb(":memory:"), { homes } = readHomes(sheet({}));
-  importHomes(d, homes);
+  const d = await openDb(), { homes } = readHomes(sheet({}));
+  await importHomes(d, homes);
   for (const n of "abc") {
-    assert.ok(getListing(d, homes[0].id));
-    reportListing(d, (await createUser(d, n + "@x.in", "password1"))!.id, homes[0].id, "fake");
+    assert.ok(await getListing(d, homes[0].id));
+    await reportListing(d, (await createUser(d, n + "@x.in", "password1"))!.id, homes[0].id, "fake");
   }
-  assert.equal(getListing(d, homes[0].id), undefined);
+  assert.equal(await getListing(d, homes[0].id), undefined);
 });
 
 test("areas: one spelling, suggestions, and a believable nearest metro", () => {

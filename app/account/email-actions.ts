@@ -17,7 +17,7 @@ export async function resend(data: FormData) {
   const to = `/verify?next=${encodeURIComponent(next)}`;
   if (user.verified) redirect(next);
   if (!resends(user.id)) redirect(`${to}&error=wait`);
-  const ok = await sendVerify(user.email, issueToken(db(), user.id, "verify"), next);
+  const ok = await sendVerify(user.email, await issueToken(await db(), user.id, "verify"), next);
   redirect(ok ? `${to}&sent=1` : `${to}&error=send`);
 }
 
@@ -27,7 +27,7 @@ export async function confirm(data: FormData) {
   const token = String(data.get("token") ?? "");
   // Must be signed in to the same account, so someone who joined with your address can't get you to confirm it for them.
   const user = await requireUser(`/verify?token=${encodeURIComponent(token)}&next=${encodeURIComponent(next)}`);
-  if (!user.verified && !verifyEmail(db(), user.id, token)) redirect(`/verify?error=link&next=${encodeURIComponent(next)}`);
+  if (!user.verified && !await verifyEmail(await db(), user.id, token)) redirect(`/verify?error=link&next=${encodeURIComponent(next)}`);
   redirect(next);
 }
 
@@ -35,9 +35,9 @@ export async function forgot(data: FormData) {
   const email = z.email().max(200).safeParse(String(data.get("email") ?? "").trim().toLowerCase());
   if (!email.success) redirect("/forgot?error=1");
   if (resets(email.data) && allResets("all")) {
-    const user = userByEmail(db(), email.data);
+    const user = await userByEmail(await db(), email.data);
     // Sent after the reply, so neither the page nor its speed shows whether the account exists.
-    if (user) after(() => sendReset(user.email, issueToken(db(), user.id, "reset")));
+    if (user) after(async () => sendReset(user.email, await issueToken(await db(), user.id, "reset")));
   }
   redirect("/forgot?sent=1");
 }
@@ -46,7 +46,7 @@ export async function reset(data: FormData) {
   const token = String(data.get("token") ?? "");
   const password = z.string().min(8).max(200).safeParse(data.get("password"));
   if (!password.success) redirect(`/reset?error=short&token=${encodeURIComponent(token)}`);
-  const id = await resetPassword(db(), token, password.data);
+  const id = await resetPassword(await db(), token, password.data);
   if (!id) redirect("/reset?error=link");
   await signIn(id);
   redirect("/account");

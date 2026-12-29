@@ -7,6 +7,9 @@ function appUrl() {
   return url.replace(/\/+$/, "");
 }
 
+/** False only in development without an email key, when emails are printed where the app runs instead. */
+export const mailOn = () => !!process.env.RESEND_API_KEY || process.env.NODE_ENV === "production";
+
 async function send(to: string, subject: string, text: string) {
   const key = process.env.RESEND_API_KEY;
   if (!key) {

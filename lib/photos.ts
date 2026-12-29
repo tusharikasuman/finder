@@ -1,6 +1,6 @@
-import type { DatabaseSync } from "node:sqlite";
 import sharp from "sharp";
 import { VISIBLE } from "./db.ts";
+import type { Db } from "./pg.ts";
 
 export const MAX_PHOTOS = 6;
 export const MAX_PHOTO_BYTES = 15 * 1024 * 1024;
@@ -23,20 +23,20 @@ export async function preparePhoto(input: Buffer) {
 }
 
 /** Null when the home isn't the owner's or already has the maximum. */
-export function addPhoto(d: DatabaseSync, owner: string, listing: string, p: { full: Buffer; thumb: Buffer }) {
+export const addPhoto = (db: Db, owner: string, listing: string, p: { full: Buffer; thumb: Buffer }) => db.tx(async (d) => {
+  // Holding the home makes uploads sent together take turns, so they can't pass the limit.
+  if (!(await d.get("SELECT 1 FROM listings WHERE id = ? AND owner_id = ? FOR UPDATE", listing, owner))) return null;
+  if ((await photoIds(d, listing)).length >= MAX_PHOTOS) return null;
   const id = crypto.randomUUID();
-  const r = d.prepare(
-    `INSERT INTO photos (id, listing_id, full, thumb) SELECT ?, id, ?, ? FROM listings
-     WHERE id = ? AND owner_id = ? AND (SELECT count(*) FROM photos WHERE listing_id = listings.id) < ${MAX_PHOTOS}`,
-  ).run(id, p.full, p.thumb, listing, owner);
-  return Number(r.changes) ? id : null;
-}
-export const photoIds = (d: DatabaseSync, listing: string) =>
-  (d.prepare("SELECT id FROM photos WHERE listing_id = ? ORDER BY n").all(listing) as { id: string }[]).map((r) => r.id);
+  await d.run('INSERT INTO photos (id, listing_id, "full", thumb) VALUES (?, ?, ?, ?)', id, listing, p.full, p.thumb);
+  return id;
+});
+export const photoIds = async (d: Db, listing: string) =>
+  (await d.all<{ id: string }>("SELECT id FROM photos WHERE listing_id = ? ORDER BY n", listing)).map((r) => r.id);
 
 /** Follows the home: hidden or taken homes show their photos only to the owner. */
-export const readPhoto = (d: DatabaseSync, id: string, size: "full" | "thumb", viewer = "") =>
-  (d.prepare(`SELECT p.${size} AS data FROM photos p JOIN listings ON listings.id = p.listing_id WHERE p.id = ? AND ((${VISIBLE}) OR owner_id = ?)`).get(id, viewer) as { data: Uint8Array } | undefined)?.data;
+export const readPhoto = async (d: Db, id: string, size: "full" | "thumb", viewer = "") =>
+  (await d.get<{ data: Uint8Array }>(`SELECT p."${size}" AS data FROM photos p JOIN listings ON listings.id = p.listing_id WHERE p.id = ? AND ((${VISIBLE}) OR owner_id = ?)`, id, viewer))?.data;
 
-export const deletePhoto = (d: DatabaseSync, owner: string, id: string) =>
-  d.prepare("DELETE FROM photos WHERE id = ? AND listing_id IN (SELECT id FROM listings WHERE owner_id = ?)").run(id, owner);
+export const deletePhoto = (d: Db, owner: string, id: string) =>
+  d.run("DELETE FROM photos WHERE id = ? AND listing_id IN (SELECT id FROM listings WHERE owner_id = ?)", id, owner);

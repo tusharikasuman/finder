@@ -14,7 +14,7 @@ const opts = (o: Record<string, string>) => Object.entries(o).map(([k, v]) => <o
 export default async function Pg({ searchParams }: { searchParams: Promise<{ id?: string; error?: string }> }) {
   const { id, error } = await searchParams;
   const user = await requireVerified(id ? `/owners/pg?id=${encodeURIComponent(id)}` : "/owners/pg");
-  const h = id ? ownListings(db(), user.id).find((o) => o.id === id && o.kind === "pg") : undefined;
+  const h = id ? (await ownListings(await db(), user.id)).find((o) => o.id === id && o.kind === "pg") : undefined;
   if (id && !h) notFound();
   const has = h?.amenities.split(",") ?? [];
   return (
@@ -28,7 +28,7 @@ export default async function Pg({ searchParams }: { searchParams: Promise<{ id?
           <label>City<select name="city" defaultValue={h?.city}>{CITIES.map((c) => <option key={c}>{c}</option>)}</select></label>
           <label>Area<AreaInput name="locality" required minLength={2} maxLength={60} defaultValue={h?.locality} placeholder="HSR Layout" /></label>
           <label>Nearest tech park or hub<input name="hub" required minLength={2} maxLength={60} defaultValue={h?.hub} placeholder="Outer Ring Road" /></label>
-          <RoomRows rooms={h ? roomsOf(db(), h.id) : []} />
+          <RoomRows rooms={h ? await roomsOf(await db(), h.id) : []} />
           <label>Who it&rsquo;s for<select name="gender" defaultValue={h?.gender}>{opts(GENDER)}</select></label>
           <label>Furnishing<select name="furnishing" defaultValue={h?.furnishing}>{opts(FURNISHING)}</select></label>
           <label>Brokerage (₹)<input name="brokerage" type="number" required min={0} max={10000000} defaultValue={h?.brokerage ?? 0} /></label>

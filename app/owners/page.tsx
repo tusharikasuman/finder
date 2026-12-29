@@ -3,7 +3,7 @@ import Link from "next/link";
 import { db, ownListings, REPORTS_TO_HIDE, roomsOf, type OwnListing } from "@/lib/db";
 import { currentUser } from "@/lib/session";
 import { ago, inr } from "@/lib/format";
-import { SHARING } from "@/lib/types";
+import { SHARING, type Room } from "@/lib/types";
 import { removeHome, saveVacancies, toggleTaken } from "@/app/post/actions";
 import { HomeArt } from "../art";
 
@@ -11,8 +11,7 @@ export const metadata: Metadata = { title: "List your PG, flat or room free" };
 
 const beds = (n: number) => `${n} free ${n === 1 ? "bed" : "beds"}`;
 
-function Mine({ h }: { h: OwnListing }) {
-  const rooms = roomsOf(db(), h.id);
+function Mine({ h, rooms }: { h: OwnListing; rooms: Room[] }) {
   const state = h.reports >= REPORTS_TO_HIDE ? "Hidden after several reports" : !h.taken ? "Showing in search" : rooms.length ? "Full, so hidden from search" : "Marked as taken";
   return (
     <article className="own">
@@ -42,7 +41,7 @@ function Mine({ h }: { h: OwnListing }) {
 export default async function Owners({ searchParams }: { searchParams: Promise<{ saved?: string; error?: string }> }) {
   const { saved, error } = await searchParams;
   const user = await currentUser();
-  const homes = user ? ownListings(db(), user.id) : [];
+  const homes = user ? await ownListings(await db(), user.id) : [];
 
   if (homes.length === 0) return (
     <>
@@ -62,6 +61,7 @@ export default async function Owners({ searchParams }: { searchParams: Promise<{
   );
 
   const free = homes.filter((h) => !h.taken).reduce((n, h) => n + (h.vacant ?? 0), 0);
+  const rooms = await Promise.all(homes.map(async (h) => roomsOf(await db(), h.id)));
   const listsBeds = homes.some((h) => h.vacant != null);
   return (
     <>
@@ -70,7 +70,7 @@ export default async function Owners({ searchParams }: { searchParams: Promise<{
       <section className="band">
         {error && <p role="alert" className="alert">Enter the number of free beds for every room type, or 0 if it&rsquo;s full.</p>}
         {saved && <p role="status"><b>Saved.</b></p>}
-        {homes.map((h) => <Mine key={h.id} h={h} />)}
+        {homes.map((h, i) => <Mine key={h.id} h={h} rooms={rooms[i]} />)}
       </section>
     </>
   );

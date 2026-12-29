@@ -13,7 +13,7 @@ export async function saveHome(data: FormData) {
   const back = id ? `/post?id=${encodeURIComponent(id)}&` : "/post?";
   const p = HomeForm.safeParse({ ...Object.fromEntries(data), amenities: data.getAll("amenities") });
   if (!p.success || p.data.kind === "pg") redirect(`${back}error=invalid`);
-  const saved = saveListing(db(), user.id, p.data, id || undefined);
+  const saved = await saveListing(await db(), user.id, p.data, id || undefined);
   if (!saved) redirect(id ? "/owners" : "/post?error=limit");
   redirect(id ? `/listing/${saved}` : `/post/photos?id=${saved}`);
 }
@@ -25,33 +25,33 @@ export async function saveHostel(data: FormData) {
   const rooms = readRooms(data);
   const p = HomeForm.safeParse({ ...Object.fromEntries(data), kind: "pg", rent: rooms?.[0].rent, deposit: rooms?.[0].deposit, amenities: data.getAll("amenities") });
   if (!p.success || !rooms) redirect(`${back}error=invalid`);
-  const saved = savePg(db(), user.id, p.data, rooms, id || undefined);
+  const saved = await savePg(await db(), user.id, p.data, rooms, id || undefined);
   if (!saved) redirect(id ? "/owners" : "/owners/pg?error=limit");
   redirect(id ? "/owners?saved=1" : `/post/photos?id=${saved}`);
 }
 export async function saveVacancies(data: FormData) {
   const user = await requireUser("/owners"), free = readVacancies(data);
   if (!free) redirect("/owners?error=1");
-  setVacancies(db(), user.id, String(data.get("id")), free);
+  await setVacancies(await db(), user.id, String(data.get("id")), free);
   redirect("/owners?saved=1");
 }
 
 export async function toggleTaken(data: FormData) {
-  setTaken(db(), (await requireUser("/owners")).id, String(data.get("id")), !!data.get("taken"));
+  await setTaken(await db(), (await requireUser("/owners")).id, String(data.get("id")), !!data.get("taken"));
   redirect("/owners");
 }
 export async function removeHome(data: FormData) {
-  deleteListing(db(), (await requireUser("/owners")).id, String(data.get("id")));
+  await deleteListing(await db(), (await requireUser("/owners")).id, String(data.get("id")));
   redirect("/owners");
 }
 export async function report(data: FormData) {
   const id = String(data.get("id"));
   const user = await requireVerified(`/listing/${encodeURIComponent(id)}`);
   const reason = z.enum(["fake", "taken", "wrong", "money"]).safeParse(data.get("reason"));
-  if (reason.success) reportListing(db(), user.id, id, reason.data);
+  if (reason.success) await reportListing(await db(), user.id, id, reason.data);
   redirect(`/listing/${encodeURIComponent(id)}`);
 }
 export async function removePhoto(data: FormData) {
-  deletePhoto(db(), (await requireUser("/owners")).id, String(data.get("id")));
+  await deletePhoto(await db(), (await requireUser("/owners")).id, String(data.get("id")));
   redirect(`/post/photos?id=${encodeURIComponent(String(data.get("listing")))}`);
 }

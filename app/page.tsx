@@ -14,11 +14,11 @@ export default async function Home({ searchParams }: { searchParams: Promise<Q> 
   const city = isCity(s("city")) ? s("city") : "";
   const kind = s("kind") in KINDS ? s("kind") : "";
   const who = ["women", "men"].includes(s("who")) ? s("who") : "";
-  const max = Math.max(0, Math.floor(Number(s("max")) || 0));
+  const max = Math.min(10_000_000, Math.max(0, Math.floor(Number(s("max")) || 0)));
   const q = s("q").slice(0, 80);
   // "DLF Ph 3" should find homes in "DLF Phase 3".
   const searched = (city ? [city] : [...CITIES]).filter(isCity).map((c) => cleanArea(c, q)).find((a) => a !== q) ?? q;
-  const everywhere = findListings(db(), { kind, who, max, q: searched });
+  const everywhere = await findListings(await db(), { kind, who, max, q: searched });
   const homes = city ? everywhere.filter((h) => h.city === city) : everywhere;
   // Changing city keeps the other filters.
   const to = (c: string) => {

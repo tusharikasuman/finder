@@ -18,7 +18,7 @@ function Pick({ name, label, value, options }: { name: string; label: string; va
 export default async function Flatmates({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
   const user = await currentUser();
-  const me = user && profileByToken(db(), user.id);
+  const me = user && await profileByToken(await db(), user.id);
 
   if (!me || !user?.verified || sp.edit) {
     return (
@@ -51,9 +51,9 @@ export default async function Flatmates({ searchParams }: { searchParams: Promis
     );
   }
 
-  const sent = sentInterests(db(), me.id);
-  const received = receivedInterests(db(), me.id);
-  const matches = peopleIn(db(), me.city, me.id)
+  const sent = await sentInterests(await db(), me.id);
+  const received = await receivedInterests(await db(), me.id);
+  const matches = (await peopleIn(await db(), me.city, me.id))
     .flatMap((p) => { const m = match(me, p); return m ? [{ p, m }] : []; })
     .sort((a, b) => b.m.score - a.m.score);
 

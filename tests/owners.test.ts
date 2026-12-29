@@ -12,26 +12,26 @@ const rooms = [{ beds: 1, rent: 18000, deposit: 18000, vacant: 1 }, { beds: 3, r
 const form = (o: Record<string, string>) => { const f = new FormData(); for (const k in o) f.set(k, o[k]); return f; };
 
 test("a PG shows its cheapest free option and leaves search when full", async () => {
-  const d = openDb(":memory:"), a = (await createUser(d, "a@x.in", "password1"))!, b = (await createUser(d, "b@x.in", "password1"))!;
-  const id = savePg(d, a.id, pg, rooms)!;
-  const seen = () => { const h = findListings(d, {}).find((x) => x.id === id); return h && [h.rent, h.deposit, h.vacant, h.options]; };
-  assert.deepEqual(seen(), [9000, 5000, 5, 2]);
-  setVacancies(d, a.id, id, [{ beds: 3, vacant: 0 }]);
-  assert.deepEqual(seen(), [18000, 18000, 1, 1]);
-  setVacancies(d, b.id, id, [{ beds: 3, vacant: 9 }]);
-  assert.deepEqual(seen(), [18000, 18000, 1, 1]);
-  setVacancies(d, a.id, id, [{ beds: 1, vacant: 0 }]);
-  assert.equal(seen(), undefined);
-  setTaken(d, a.id, id, false);
-  assert.equal(seen(), undefined, "a full PG can't be shown without free beds");
-  setVacancies(d, a.id, id, [{ beds: 1, vacant: 2 }]);
-  assert.ok(seen());
-  assert.equal(savePg(d, b.id, pg, rooms, id), null);
-  assert.equal(savePg(d, a.id, { ...pg, title: "Renamed" }, [rooms[1]], id), id);
-  assert.equal(getListing(d, id)?.title, "Renamed");
-  assert.deepEqual(roomsOf(d, id).map((r) => r.beds), [3]);
-  deleteListing(d, a.id, id);
-  assert.equal(roomsOf(d, id).length, 0);
+  const d = await openDb(), a = (await createUser(d, "a@x.in", "password1"))!, b = (await createUser(d, "b@x.in", "password1"))!;
+  const id = (await savePg(d, a.id, pg, rooms))!;
+  const seen = async () => { const h = (await findListings(d, {})).find((x) => x.id === id); return h && [h.rent, h.deposit, h.vacant, h.options]; };
+  assert.deepEqual(await seen(), [9000, 5000, 5, 2]);
+  await setVacancies(d, a.id, id, [{ beds: 3, vacant: 0 }]);
+  assert.deepEqual(await seen(), [18000, 18000, 1, 1]);
+  await setVacancies(d, b.id, id, [{ beds: 3, vacant: 9 }]);
+  assert.deepEqual(await seen(), [18000, 18000, 1, 1]);
+  await setVacancies(d, a.id, id, [{ beds: 1, vacant: 0 }]);
+  assert.equal(await seen(), undefined);
+  await setTaken(d, a.id, id, false);
+  assert.equal(await seen(), undefined, "a full PG can't be shown without free beds");
+  await setVacancies(d, a.id, id, [{ beds: 1, vacant: 2 }]);
+  assert.ok(await seen());
+  assert.equal(await savePg(d, b.id, pg, rooms, id), null);
+  assert.equal(await savePg(d, a.id, { ...pg, title: "Renamed" }, [rooms[1]], id), id);
+  assert.equal((await getListing(d, id))?.title, "Renamed");
+  assert.deepEqual((await roomsOf(d, id)).map((r) => r.beds), [3]);
+  await deleteListing(d, a.id, id);
+  assert.equal((await roomsOf(d, id)).length, 0);
 });
 test("room rows: empty ones are skipped, half filled ones are refused", () => {
   assert.deepEqual(readRooms(form({ rent1: "", rent2: "9000", deposit2: "0", vacant2: "3" })), [{ beds: 2, rent: 9000, deposit: 0, vacant: 3 }]);

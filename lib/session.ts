@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { db } from "./db";
@@ -5,10 +6,11 @@ import { SESSION_DAYS, sessionUser, startSession } from "./auth";
 
 export const COOKIE = "session";
 
-export async function currentUser() {
+/** Asked once per page view, however many parts of the page need it. */
+export const currentUser = cache(async () => {
   const token = (await cookies()).get(COOKIE)?.value;
-  return token ? sessionUser(db(), token) : undefined;
-}
+  return token ? sessionUser(await db(), token) : undefined;
+});
 export async function requireUser(next: string) {
   return (await currentUser()) ?? redirect(`/signin?next=${encodeURIComponent(next)}`);
 }
@@ -19,7 +21,7 @@ export async function requireVerified(next: string) {
   return user;
 }
 export async function signIn(userId: string) {
-  (await cookies()).set(COOKIE, startSession(db(), userId), {
+  (await cookies()).set(COOKIE, await startSession(await db(), userId), {
     httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", maxAge: SESSION_DAYS * 86_400, path: "/",
   });
 }

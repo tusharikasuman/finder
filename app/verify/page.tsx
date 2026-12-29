@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { safeNext } from "@/lib/auth";
+import { mailOn } from "@/lib/mail";
 import { requireUser } from "@/lib/session";
 import { confirm, resend } from "@/app/account/email-actions";
 
@@ -24,8 +25,9 @@ export default async function Verify({ searchParams }: { searchParams: Promise<R
         {sp.error && ERRORS[sp.error] && <p role="alert" className="alert">{ERRORS[sp.error]}</p>}
         {sp.token ? <form action={confirm}><input type="hidden" name="token" value={sp.token} /><input type="hidden" name="next" value={next} /><button>Confirm this email</button></form>
           : <>
-            <p className="lead">{sp.error ? "You need a confirmed email" : "We sent you a link. Open it"} to post homes, see contacts and match with flatmates. It might be in your spam folder.</p>
-            {sp.sent && <p role="status"><b>Sent.</b> The newest link is the one that works.</p>}
+            {!mailOn() && <p role="status" className="alert">Emails aren&rsquo;t switched on yet, so nothing was sent. The link is printed in the terminal running the app.</p>}
+            <p className="lead">{sp.error || !mailOn() ? "You need a confirmed email" : "We sent you a link. Open it"} to post homes, see contacts and match with flatmates.{mailOn() && " It might be in your spam folder."}</p>
+            {sp.sent && mailOn() && <p role="status"><b>Sent.</b> The newest link is the one that works.</p>}
             <form action={resend}><input type="hidden" name="next" value={next} /><button>Send it again</button></form>
           </>}
       </section>
