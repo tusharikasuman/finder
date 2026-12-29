@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { cleanArea, nearestMetro, suggestAreas } from "../lib/areas.ts";
 import { createUser } from "../lib/auth.ts";
-import { findListings, getListing, importHomes, openDb, ownerContact, reportListing } from "../lib/db.ts";
+import { askContact, findListings, getListing, importHomes, openDb, ownerContact, reportListing } from "../lib/db.ts";
 import { COLUMNS, parseCsv, readHomes } from "../lib/import.ts";
 import { LISTINGS } from "../lib/seed.ts";
 
@@ -20,7 +20,9 @@ test("a sheet row becomes a home, and importing again updates it", async () => {
   const { id, ...h } = first.homes[0];
   assert.deepEqual([h.city, h.locality, h.rent, h.kind, h.gender, h.meals, h.amenities, h.taken], ["Gurugram", "Sector 48", 16500, "pg", "women", 1, "Wi-Fi,Laundry", 0]);
   assert.deepEqual(await importHomes(d, first.homes), { added: 1, updated: 0 });
-  assert.equal(await ownerContact(d, id), "+91 98000 00000");
+  const u = (await createUser(d, "a@x.in", "password1"))!;
+  await askContact(d, u.id, id);
+  assert.equal(await ownerContact(d, u.id, id), "+91 98000 00000");
   assert.deepEqual(await importHomes(d, readHomes(sheet({ rent: "17000", area: "Sector-48", contact: "+919800000000" })).homes), { added: 0, updated: 1 });
   assert.equal((await getListing(d, id))?.rent, 17000);
   await importHomes(d, readHomes(sheet({ available: "No" })).homes);

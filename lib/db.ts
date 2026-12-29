@@ -65,13 +65,22 @@ export function findListings(d: Db, f: Filters) {
 export const getListing = (d: Db, id: string, viewer = "") =>
   d.get<Listing>(`SELECT ${L} FROM listings WHERE id = ? AND ((${VISIBLE}) OR owner_id = ?)`, id, viewer);
 
-export type OwnListing = Listing & { contact: string; taken: number; reports: number };
-export const ownListings = (d: Db, owner: string) =>
-  d.all<OwnListing>(`SELECT ${L}, contact, taken, ${REPORTS} AS reports, ${COVER} FROM listings WHERE owner_id = ? ORDER BY title, id`, owner);
+export type OwnListing = Listing & { contact: string; taken: number; reports: number; asked: number };
+/** `asked` counts the people who asked for the contact in this many days. */
+export const ASKED_DAYS = 30;
+export const ownListings = (d: Db, owner: string, now = Date.now()) =>
+  d.all<OwnListing>(`SELECT ${L}, contact, taken, ${REPORTS} AS reports, ${COVER},
+    (SELECT count(*) FROM enquiries e WHERE e.listing_id = listings.id AND e.at > ?) AS asked
+    FROM listings WHERE owner_id = ? ORDER BY title, id`, now - ASKED_DAYS * 86_400_000, owner);
 
-/** Call only for signed-in viewers. */
-export const ownerContact = async (d: Db, id: string) =>
-  (await d.get<{ contact: string }>(`SELECT contact FROM listings WHERE id = ? AND ${VISIBLE}`, id))?.contact ?? "";
+/** Records that someone wants the owner's contact. Once per person per home; not for their own homes or samples. */
+export const askContact = (d: Db, user: string, id: string, now = Date.now()) =>
+  d.run(`INSERT INTO enquiries (listing_id, user_id, at) SELECT id, ?::text, ?::bigint FROM listings
+    WHERE id = ? AND ${VISIBLE} AND id NOT LIKE 'demo-%' AND owner_id IS DISTINCT FROM ? ON CONFLICT DO NOTHING`, user, now, id, user);
+/** The contact, only for someone who has asked for it, so none is ever shown without being counted. */
+export const ownerContact = async (d: Db, user: string, id: string) =>
+  (await d.get<{ contact: string }>(`SELECT contact FROM listings WHERE id = ? AND ${VISIBLE}
+    AND EXISTS (SELECT 1 FROM enquiries e WHERE e.listing_id = listings.id AND e.user_id = ?)`, id, user))?.contact ?? "";
 
 export const MAX_HOMES = 10;
 export type NewListing = Omit<Listing, "id" | "cover" | "confirmed" | "vacant" | "options"> & { contact: string };

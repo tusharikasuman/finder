@@ -1,7 +1,7 @@
 "use server";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { db, deleteListing, reportListing, saveListing, savePg, setTaken, setVacancies } from "@/lib/db";
+import { askContact, db, deleteListing, reportListing, saveListing, savePg, setTaken, setVacancies } from "@/lib/db";
 import { HomeForm, readRooms, readVacancies } from "@/lib/home";
 import { deletePhoto } from "@/lib/photos";
 import { requireUser, requireVerified } from "@/lib/session";
@@ -43,6 +43,12 @@ export async function toggleTaken(data: FormData) {
 export async function removeHome(data: FormData) {
   await deleteListing(await db(), (await requireUser("/owners")).id, String(data.get("id")));
   redirect("/owners");
+}
+export async function showContact(data: FormData) {
+  const to = `/listing/${encodeURIComponent(String(data.get("id")))}`;
+  const user = await requireVerified(to);
+  await askContact(await db(), user.id, String(data.get("id")));
+  redirect(`${to}#contact`);
 }
 export async function report(data: FormData) {
   const id = String(data.get("id"));

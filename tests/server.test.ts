@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { PGlite } from "@electric-sql/pglite";
 import { PGLiteSocketServer } from "@electric-sql/pglite-socket";
 import { createUser, resetPassword, issueToken, sessionUser, startSession } from "../lib/auth.ts";
-import { findListings, getListing, openDb, ownListings, reportListing, saveListing, savePg, saveProfile, profileByToken, setVacancies } from "../lib/db.ts";
+import { askContact, findListings, ownerContact, getListing, openDb, ownListings, reportListing, saveListing, savePg, saveProfile, profileByToken, setVacancies } from "../lib/db.ts";
 import { addPhoto, readPhoto } from "../lib/photos.ts";
 import { LISTINGS, PEOPLE } from "../lib/seed.ts";
 
@@ -27,9 +27,13 @@ test("everything works through a server, and its public API roles see nothing", 
     const photo = (await addPhoto(d, u.id, id, pic))!;
     assert.deepEqual(Buffer.from((await readPhoto(d, photo, "full"))!), pic.full);
     assert.equal((await findListings(d, { q: "net pg", max: 9000, who: "women", kind: "pg" })).length, home.gender === "men" ? 0 : 1);
+    const other = (await createUser(d, "b@x.in", "password1"))!;
+    assert.equal(await askContact(d, other.id, id), 1);
+    assert.equal(await askContact(d, other.id, id), 0);
+    assert.equal(await ownerContact(d, other.id, id), "12345");
+    assert.equal((await ownListings(d, u.id))[0].asked, 1);
     await setVacancies(d, u.id, id, [{ beds: 2, vacant: 0 }]);
     assert.equal(await getListing(d, id), undefined);
-    const other = (await createUser(d, "b@x.in", "password1"))!;
     assert.equal(await reportListing(d, other.id, id, "fake"), 1);
     assert.equal(await reportListing(d, other.id, id, "fake"), 0);
     await saveProfile(d, u.id, { ...PEOPLE[0], contact: "12345" });
@@ -41,13 +45,13 @@ test("everything works through a server, and its public API roles see nothing", 
 
     // Supabase gives its public API roles rights to every table, so only row level security keeps them out.
     const tables = await d.all<{ t: string; safe: boolean }>("SELECT c.relname AS t, c.relrowsecurity AS safe FROM pg_class c WHERE c.relkind = 'r' AND c.relnamespace = 'public'::regnamespace");
-    assert.equal(tables.length, 9);
+    assert.equal(tables.length, 10);
     for (const { t, safe } of tables) assert.ok(safe, t);
     await d.run("CREATE ROLE anon");
     await d.run("GRANT ALL ON ALL TABLES IN SCHEMA public TO anon");
     await d.tx(async (t) => {
       await t.run("SET LOCAL ROLE anon");
-      for (const table of ["users", "listings", "profiles", "sessions"]) assert.equal((await t.all(`SELECT * FROM ${table}`)).length, 0, table);
+      for (const table of ["users", "listings", "profiles", "sessions", "enquiries"]) assert.equal((await t.all(`SELECT * FROM ${table}`)).length, 0, table);
       assert.equal(await t.run("DELETE FROM listings"), 0);
     });
     assert.ok((await findListings(d, {})).length > 0);

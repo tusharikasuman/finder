@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { db, ownListings, REPORTS_TO_HIDE, roomsOf, type OwnListing } from "@/lib/db";
+import { ASKED_DAYS, db, ownListings, REPORTS_TO_HIDE, roomsOf, type OwnListing } from "@/lib/db";
 import { currentUser } from "@/lib/session";
 import { ago, inr } from "@/lib/format";
 import { SHARING, type Room } from "@/lib/types";
@@ -19,6 +19,7 @@ function Mine({ h, rooms }: { h: OwnListing; rooms: Room[] }) {
       <div>
         <h2><Link href={`/listing/${h.id}`}>{h.title}</Link></h2>
         <p>{h.locality}, {h.city}{rooms.length ? "" : ` · ${inr(h.rent)} a month`}<br /><b>{state}</b>{h.confirmed ? `, updated ${ago(h.confirmed)}` : ""}</p>
+        <p>{h.asked ? <b>{h.asked} {h.asked === 1 ? "person" : "people"} asked for your contact</b> : "Nobody asked for your contact"} in the last {ASKED_DAYS} days</p>
         {rooms.length > 0 && <form action={saveVacancies} className="free" key={rooms.map((r) => r.vacant).join()}>
           <input type="hidden" name="id" value={h.id} />
           {rooms.map((r) => <label key={r.beds}>{SHARING[r.beds]}<input name={`vacant${r.beds}`} type="number" inputMode="numeric" required min={0} max={999} defaultValue={r.vacant} aria-label={`Free beds, ${SHARING[r.beds].toLowerCase()}`} /></label>)}

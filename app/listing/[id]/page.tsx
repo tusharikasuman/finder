@@ -4,7 +4,7 @@ import { db, getListing, hasReported, ownerContact, ownListings, roomsOf } from 
 import { nearestMetro } from "@/lib/areas";
 import { photoIds } from "@/lib/photos";
 import { currentUser } from "@/lib/session";
-import { report } from "@/app/post/actions";
+import { report, showContact } from "@/app/post/actions";
 import { KINDS, SHARING } from "@/lib/types";
 import { HomeArt } from "@/app/art";
 import { FURNISHING, ago, GENDER, inr } from "@/lib/format";
@@ -19,6 +19,7 @@ export default async function ListingPage({ params }: { params: Promise<{ id: st
   const metro = nearestMetro(h.city, h.locality);
   const rooms = await roomsOf(await db(), h.id);
   const cheapest = rooms.find((r) => r.rent === h.rent && r.deposit === h.deposit && (r.vacant || !h.vacant));
+  const contact = user?.verified && !mine && !sample ? await ownerContact(await db(), user.id, h.id) : "";
   const months = h.deposit / h.rent;
   return (
     <>
@@ -41,11 +42,13 @@ export default async function ListingPage({ params }: { params: Promise<{ id: st
           {h.confirmed && <p>The owner confirmed this {ago(h.confirmed)}.</p>}
           {metro && <><h2>Nearest metro</h2>
             <p><b>{metro.name}</b>, about {metro.km < 1 ? `${Math.max(1, Math.round(metro.km * 10)) * 100} m` : `${metro.km.toFixed(1)} km`} from the middle of {h.locality} in a straight line. Ask how far it is from the home itself.</p></>}
-          <h2>Contact</h2>
+          <h2 id="contact">Contact</h2>
           {sample ? <p>This is a sample home, so there&rsquo;s nobody to contact.</p>
             : mine ? <p>This is your home. <Link href="/owners">Manage it</Link></p>
             : user && !user.verified ? <p><Link href={`/verify?next=/listing/${h.id}`}>Confirm your email to see the owner&rsquo;s contact</Link></p>
-            : user ? <><p className="lead"><b>{await ownerContact(await db(), h.id)}</b></p><p>Visit before you pay. Never send a token amount or deposit for a home you haven&rsquo;t seen.</p></>
+            : contact ? <><p className="lead"><b>{contact}</b></p><p>Visit before you pay. Never send a token amount or deposit for a home you haven&rsquo;t seen.</p></>
+            : user ? <form action={showContact}><input type="hidden" name="id" value={h.id} /><button>Show the owner&rsquo;s contact</button>
+              <p>It&rsquo;s free. We keep a record that you asked. The owner sees how many people asked, not who.</p></form>
             : <p><Link href={`/signin?next=/listing/${h.id}`}>Sign in to see the owner&rsquo;s contact</Link></p>}
           {h.kind === "flat" && <p><Link href={`/flatmates?city=${h.city}`}>Find someone to split it with</Link></p>}
           {user?.verified && !mine && !sample && (await hasReported(await db(), user.id, h.id) ? <p>You reported this home. Thank you.</p> :

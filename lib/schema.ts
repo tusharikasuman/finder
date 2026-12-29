@@ -22,23 +22,30 @@ const TABLES = [
     guests text NOT NULL, about text NOT NULL, demo integer NOT NULL)`,
   `interests (from_id text NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
     to_id text NOT NULL REFERENCES profiles(id) ON DELETE CASCADE, PRIMARY KEY (from_id, to_id))`,
+  // Who asked to see an owner's contact, and when they first did.
+  `enquiries (listing_id text NOT NULL REFERENCES listings(id) ON DELETE CASCADE,
+    user_id text NOT NULL REFERENCES users(id) ON DELETE CASCADE, at bigint NOT NULL, PRIMARY KEY (listing_id, user_id))`,
 ];
-const INDEXES = ["sessions (user_id)", "email_tokens (user_id)", "listings (owner_id)", "photos (listing_id, n)", "reports (user_id)", "interests (to_id)"];
+const INDEXES = ["sessions (user_id)", "email_tokens (user_id)", "listings (owner_id)", "photos (listing_id, n)", "reports (user_id)", "interests (to_id)", "enquiries (user_id)"];
 
-const ready = async (d: Db) => !!(await d.get<{ t: string | null }>("SELECT to_regclass('public.listings')::text AS t"))?.t;
+const nameOf = (sql: string) => sql.split(" ")[0];
+async function missing(d: Db) {
+  const have = new Set((await d.all<{ t: string }>("SELECT tablename::text AS t FROM pg_tables WHERE schemaname = 'public'")).map((r) => r.t));
+  return TABLES.filter((t) => !have.has(nameOf(t)));
+}
 
-/** Creates the tables in an empty database, then calls `fill` once. Does nothing if they are already there. */
+/** Creates any tables the database lacks. `fill` is called once, when it was empty. */
 export async function setUp(db: Db, fill: (d: Db) => Promise<void>) {
-  if (await ready(db)) return;
+  if (!(await missing(db)).length) return;
   await db.tx(async (d) => {
     await d.run("SELECT pg_advisory_xact_lock(727401)"); // two copies of the app starting together take turns
-    if (await ready(d)) return;
-    for (const t of TABLES) {
+    const tables = await missing(d), added = new Set(tables.map(nameOf));
+    for (const t of tables) {
       await d.run(`CREATE TABLE public.${t}`);
       // Supabase can also serve tables over a public web API. With this on and no policies, that API can't read or change them.
-      await d.run(`ALTER TABLE public.${t.split(" ")[0]} ENABLE ROW LEVEL SECURITY`);
+      await d.run(`ALTER TABLE public.${nameOf(t)} ENABLE ROW LEVEL SECURITY`);
     }
-    for (const i of INDEXES) await d.run(`CREATE INDEX ON public.${i}`);
-    await fill(d);
+    for (const i of INDEXES) if (added.has(nameOf(i))) await d.run(`CREATE INDEX ON public.${i}`);
+    if (added.has("listings")) await fill(d);
   });
 }

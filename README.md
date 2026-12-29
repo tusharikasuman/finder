@@ -34,6 +34,11 @@ To send real ones, copy `.env.example` to `.env.local` and set `RESEND_API_KEY`,
 `/owners` explains listing to new owners and is their dashboard once they have homes. PGs (`/owners/pg`) list each room type with its
 rent and free beds; flats and rooms use `/post`. A PG with no free beds leaves search until its owner adds some.
 
+### Enquiries
+
+Tenants press "Show the owner's contact" to see it, and the `enquiries` table keeps who asked, for which home and when. Each
+person counts once per home. Owners see only the number from the last 30 days. Mention this record in the privacy policy.
+
 ### Adding many homes from a spreadsheet
 
 1. Import `homes-template.csv` into Google Sheets and fill in one row per home. Format the contact column as plain text.
