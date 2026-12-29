@@ -17,7 +17,7 @@ export default async function Layout({ children }: { children: React.ReactNode }
         <header className="band top">
           <Link href="/" className="logo">
             <svg viewBox="0 0 48 24" aria-hidden="true"><path fillRule="evenodd" d="M12 0a12 12 0 1 0 11.300 16H30v6h6v-6h4v4h6V9H23.600A12 12 0 0 0 12 0zm0 7a5 5 0 1 1 0 10 5 5 0 0 1 0-10z" /></svg>{NAME}</Link>
-          <nav><Link href="/">Homes</Link><Link href="/flatmates">Flatmates</Link><Link href="/post">Post a home</Link>{await currentUser() ? <Link href="/account">Account</Link> : <Link href="/signin">Sign in</Link>}</nav>
+          <nav><Link href="/">Homes</Link><Link href="/flatmates">Flatmates</Link><Link href="/owners">For owners</Link>{await currentUser() ? <Link href="/account">Account</Link> : <Link href="/signin">Sign in</Link>}</nav>
         </header>
         <main>{children}</main>
         <footer className="band foot"><p>Homes and people marked &ldquo;Sample&rdquo; are made up while {NAME} is being built.</p>

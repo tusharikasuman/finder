@@ -18,6 +18,11 @@ New accounts confirm their email before they can post, see contacts or match.
 In `npm run dev` without an email key, each email is printed in the terminal, so open the link from there.
 To send real ones, copy `.env.example` to `.env.local` and set `RESEND_API_KEY`, `MAIL_FROM` and `APP_URL` in `.env.local`. All three are needed in production.
 
+### Owners
+
+`/owners` explains listing to new owners and is their dashboard once they have homes. PGs (`/owners/pg`) list each room type with its
+rent and free beds; flats and rooms use `/post`. A PG with no free beds leaves search until its owner adds some.
+
 ### Adding many homes from a spreadsheet
 
 1. Import `homes-template.csv` into Google Sheets and fill in one row per home. Format the contact column as plain text.

@@ -1,13 +1,13 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { db, getListing, hasReported, ownerContact, ownListings } from "@/lib/db";
+import { db, getListing, hasReported, ownerContact, ownListings, roomsOf } from "@/lib/db";
 import { nearestMetro } from "@/lib/areas";
 import { photoIds } from "@/lib/photos";
 import { currentUser } from "@/lib/session";
 import { report } from "@/app/post/actions";
-import { KINDS } from "@/lib/types";
+import { KINDS, SHARING } from "@/lib/types";
 import { HomeArt } from "@/app/art";
-import { FURNISHING, GENDER, inr } from "@/lib/format";
+import { FURNISHING, ago, GENDER, inr } from "@/lib/format";
 
 export default async function ListingPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await currentUser();
@@ -17,6 +17,8 @@ export default async function ListingPage({ params }: { params: Promise<{ id: st
   const mine = !!user && ownListings(db(), user.id).some((o) => o.id === h.id);
   const photos = photoIds(db(), h.id);
   const metro = nearestMetro(h.city, h.locality);
+  const rooms = roomsOf(db(), h.id);
+  const cheapest = rooms.find((r) => r.rent === h.rent && r.deposit === h.deposit && (r.vacant || !h.vacant));
   const months = h.deposit / h.rent;
   return (
     <>
@@ -24,7 +26,7 @@ export default async function ListingPage({ params }: { params: Promise<{ id: st
         <div><p><Link href={`/?city=${h.city}`}>All homes in {h.city}</Link>{sample && <> <span className="sample">Sample</span></>}</p>
         <h1>{h.title}</h1>
         <p className="lead">{h.locality}, {h.city}. Near {h.hub}.</p></div>
-        {photos.length === 0 && <HomeArt id={h.id} city={h.city} kind={h.kind} />}
+        {photos.length === 0 && <HomeArt id={h.id} city={h.city} kind={h.kind} vacant={h.vacant} />}
       </section>
       {photos.length > 0 && <section className="band gallery" aria-label="Photos">
         {photos.map((p, i) => <a key={p} href={`/photos/${p}`}><img src={`/photos/${p}${i ? "?s=thumb" : ""}`} alt={`Photo ${i + 1} of ${h.title}`} /></a>)}
@@ -33,11 +35,15 @@ export default async function ListingPage({ params }: { params: Promise<{ id: st
         <div>
           <p className="lead">{h.about}</p>
           <ul className="has">{[KINDS[h.kind], GENDER[h.gender], FURNISHING[h.furnishing], h.meals ? "Meals included" : "", ...h.amenities.split(",")].filter(Boolean).map((a) => <li key={a}>{a}</li>)}</ul>
+          {rooms.length > 0 && <><h2>Rooms</h2>
+            <table className="rooms"><thead><tr><th>Type</th><th>Rent a month</th><th>Deposit</th><th>Free beds</th></tr></thead>
+              <tbody>{rooms.map((r) => <tr key={r.beds}><td>{SHARING[r.beds]}</td><td>{inr(r.rent)}</td><td>{inr(r.deposit)}</td><td>{r.vacant || "Full"}</td></tr>)}</tbody></table></>}
+          {h.confirmed && <p>The owner confirmed this {ago(h.confirmed)}.</p>}
           {metro && <><h2>Nearest metro</h2>
             <p><b>{metro.name}</b>, about {metro.km < 1 ? `${Math.max(1, Math.round(metro.km * 10)) * 100} m` : `${metro.km.toFixed(1)} km`} from the middle of {h.locality} in a straight line. Ask how far it is from the home itself.</p></>}
           <h2>Contact</h2>
           {sample ? <p>This is a sample home, so there&rsquo;s nobody to contact.</p>
-            : mine ? <p>This is your home. <Link href="/account">Manage it</Link></p>
+            : mine ? <p>This is your home. <Link href="/owners">Manage it</Link></p>
             : user && !user.verified ? <p><Link href={`/verify?next=/listing/${h.id}`}>Confirm your email to see the owner&rsquo;s contact</Link></p>
             : user ? <><p className="lead"><b>{ownerContact(db(), h.id)}</b></p><p>Visit before you pay. Never send a token amount or deposit for a home you haven&rsquo;t seen.</p></>
             : <p><Link href={`/signin?next=/listing/${h.id}`}>Sign in to see the owner&rsquo;s contact</Link></p>}
@@ -49,6 +55,7 @@ export default async function ListingPage({ params }: { params: Promise<{ id: st
         </div>
         <div className="bill">
           <h2>Cash you need to move in</h2>
+          {rooms.length > 1 && cheapest && <p>For the cheapest free option: {SHARING[cheapest.beds].toLowerCase()}.</p>}
           <table><tbody>
             <tr><td>First month&rsquo;s rent</td><td>{inr(h.rent)}</td></tr>
             <tr><td>Deposit ({Number(months.toFixed(1))} {months === 1 ? "month" : "months"})</td><td>{inr(h.deposit)}</td></tr>

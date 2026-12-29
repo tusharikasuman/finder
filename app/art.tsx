@@ -41,13 +41,13 @@ function Shape({ city }: { city: City }) {
 export const CityArt = ({ city }: { city: City }) =>
   <svg className="art" data-city={city} viewBox="0 0 200 260" aria-hidden="true"><Shape city={city} /></svg>;
 
-/** A home's picture until it has photos. The lit windows are what's for rent: one room, one floor or the whole PG. */
-export function HomeArt({ id, city, kind }: { id: string; city: City; kind: Kind }) {
+/** A home's picture until it has photos. The lit windows are what's for rent: one room, one floor, or a PG's free beds (all of it if we don't know how many). */
+export function HomeArt({ id, city, kind, vacant }: { id: string; city: City; kind: Kind; vacant?: number | null }) {
   const n = hash(id), floor = n % 3, col = (n >>> 3) % 5;
   const left = (n >>> 5) % 2 === 0;
   const list = Array.from({ length: 15 }, (_, i) => {
     const f = Math.floor(i / 5), c = i % 5;
-    return { x: 74 + c * 33, y: 66 + f * 43, w: 20, h: 25, lit: kind === "pg" || (f === floor && (kind === "flat" || c === col)) };
+    return { x: 74 + c * 33, y: 66 + f * 43, w: 20, h: 25, lit: kind === "pg" ? vacant == null || (i * 7 + n) % 15 < vacant : (f === floor && (kind === "flat" || c === col)) };
   });
   return (
     <svg className="art home-art" data-city={city} viewBox="0 0 300 200" preserveAspectRatio="xMidYMax slice" aria-hidden="true">

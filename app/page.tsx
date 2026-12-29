@@ -51,18 +51,18 @@ export default async function Home({ searchParams }: { searchParams: Promise<Q> 
       <section className="band">
         <div className="results"><h2>{homes.length} {homes.length === 1 ? "home" : "homes"}{city && ` in ${city}`}</h2>
           {city && <Link href={to("")} scroll={false}>Show all cities</Link>}
-          <p>Lit windows show what&rsquo;s for rent: a room, a floor or the whole PG.</p></div>
+          <p>Lit windows show what&rsquo;s for rent: a room, a floor or a PG&rsquo;s free beds.</p></div>
         {homes.length === 0 && <p>Nothing fits yet. Try a higher rent or <Link href="/">clear the filters</Link>.</p>}
         <ul className="homes">
           {homes.map((h) => (
             <li key={h.id}>
               <Link href={`/listing/${h.id}`} className="home">
-                <div className="pic">{h.cover ? <img src={`/photos/${h.cover}?s=thumb`} alt="" loading="lazy" /> : <HomeArt id={h.id} city={h.city} kind={h.kind} />}
+                <div className="pic">{h.cover ? <img src={`/photos/${h.cover}?s=thumb`} alt="" loading="lazy" /> : <HomeArt id={h.id} city={h.city} kind={h.kind} vacant={h.vacant} />}
                   {h.id.startsWith("demo-") && <span className="sample">Sample</span>}</div>
-                <p className="price">{inr(h.rent)}<small> a month</small></p>
+                <p className="price">{(h.options ?? 0) > 1 && <small>from </small>}{inr(h.rent)}<small> a month</small></p>
                 <h3>{h.title}</h3>
                 <p>{h.locality}, {h.city}<br />Near {h.hub}</p>
-                <p className="facts">{[KINDS[h.kind], GENDER[h.gender], h.meals && "Meals"].filter(Boolean).join(" · ")}<br /><b>{inr(h.rent + h.deposit + h.brokerage)}</b> to move in</p>
+                <p className="facts">{[KINDS[h.kind], GENDER[h.gender], h.meals && "Meals", h.vacant && `${h.vacant} ${h.vacant === 1 ? "bed" : "beds"} free`].filter(Boolean).join(" · ")}<br /><b>{inr(h.rent + h.deposit + h.brokerage)}</b> to move in</p>
               </Link>
             </li>
           ))}

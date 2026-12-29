@@ -1,8 +1,8 @@
 "use server";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { db, deleteListing, reportListing, saveListing, setTaken } from "@/lib/db";
-import { HomeForm } from "@/lib/home";
+import { db, deleteListing, reportListing, saveListing, savePg, setTaken, setVacancies } from "@/lib/db";
+import { HomeForm, readRooms, readVacancies } from "@/lib/home";
 import { deletePhoto } from "@/lib/photos";
 import { requireUser, requireVerified } from "@/lib/session";
 
@@ -12,19 +12,37 @@ export async function saveHome(data: FormData) {
   const id = String(data.get("id") ?? "");
   const back = id ? `/post?id=${encodeURIComponent(id)}&` : "/post?";
   const p = HomeForm.safeParse({ ...Object.fromEntries(data), amenities: data.getAll("amenities") });
-  if (!p.success) redirect(`${back}error=invalid`);
+  if (!p.success || p.data.kind === "pg") redirect(`${back}error=invalid`);
   const saved = saveListing(db(), user.id, p.data, id || undefined);
-  if (!saved) redirect(id ? "/account" : "/post?error=limit");
+  if (!saved) redirect(id ? "/owners" : "/post?error=limit");
   redirect(id ? `/listing/${saved}` : `/post/photos?id=${saved}`);
 }
 
+export async function saveHostel(data: FormData) {
+  const user = await requireVerified("/owners/pg");
+  const id = String(data.get("id") ?? "");
+  const back = id ? `/owners/pg?id=${encodeURIComponent(id)}&` : "/owners/pg?";
+  const rooms = readRooms(data);
+  const p = HomeForm.safeParse({ ...Object.fromEntries(data), kind: "pg", rent: rooms?.[0].rent, deposit: rooms?.[0].deposit, amenities: data.getAll("amenities") });
+  if (!p.success || !rooms) redirect(`${back}error=invalid`);
+  const saved = savePg(db(), user.id, p.data, rooms, id || undefined);
+  if (!saved) redirect(id ? "/owners" : "/owners/pg?error=limit");
+  redirect(id ? "/owners?saved=1" : `/post/photos?id=${saved}`);
+}
+export async function saveVacancies(data: FormData) {
+  const user = await requireUser("/owners"), free = readVacancies(data);
+  if (!free) redirect("/owners?error=1");
+  setVacancies(db(), user.id, String(data.get("id")), free);
+  redirect("/owners?saved=1");
+}
+
 export async function toggleTaken(data: FormData) {
-  setTaken(db(), (await requireUser("/account")).id, String(data.get("id")), !!data.get("taken"));
-  redirect("/account");
+  setTaken(db(), (await requireUser("/owners")).id, String(data.get("id")), !!data.get("taken"));
+  redirect("/owners");
 }
 export async function removeHome(data: FormData) {
-  deleteListing(db(), (await requireUser("/account")).id, String(data.get("id")));
-  redirect("/account");
+  deleteListing(db(), (await requireUser("/owners")).id, String(data.get("id")));
+  redirect("/owners");
 }
 export async function report(data: FormData) {
   const id = String(data.get("id"));
@@ -34,6 +52,6 @@ export async function report(data: FormData) {
   redirect(`/listing/${encodeURIComponent(id)}`);
 }
 export async function removePhoto(data: FormData) {
-  deletePhoto(db(), (await requireUser("/account")).id, String(data.get("id")));
+  deletePhoto(db(), (await requireUser("/owners")).id, String(data.get("id")));
   redirect(`/post/photos?id=${encodeURIComponent(String(data.get("listing")))}`);
 }
